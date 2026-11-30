@@ -1,0 +1,15 @@
+{
+  "name": "Article headings whose generated anchor ids contain UI words remain reading headings",
+  "url": "https://blog.example/ai-agent-fatigue/",
+  "scope": "smart",
+  "html": "heading-anchor-ui-word.html",
+  "include": [
+    "the-kitchen-in-your-head-has-no-ticket-rail",
+    "how-to-sign-off-and-search-for-calm",
+    "the-cooks-took-the-chopping",
+    "rail-body",
+    "sign-body",
+    "cooks-body"
+  ],
+  "exclude": ["search-panel"]
+}

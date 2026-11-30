@@ -111,7 +111,7 @@ export function getProseEvidence(element: Element, options: ProseEvidenceOptions
 export function getStructuralHint(element: Element): string {
     return [
         element.tagName.toLowerCase(),
-        element.id,
+        isTextDerivedHeadingAnchor(element) ? '' : element.id,
         typeof element.className === 'string' ? element.className : '',
         element.getAttribute('role') ?? '',
         element.getAttribute('aria-label') ?? '',
@@ -122,6 +122,16 @@ export function getStructuralHint(element: Element): string {
         element.getAttribute('data-test-id') ?? '',
         element.getAttribute('data-component-name') ?? ''
     ].join(' ');
+}
+
+// 博客生成器会按标题文字生成锚点 id（如 the-kitchen-has-no-ticket-rail）。
+// 这类 id 只是标题原文，不能当作 nav/rail/search 等结构信号。
+function isTextDerivedHeadingAnchor(element: Element): boolean {
+    if (!element.id || !/^h[1-6]$/.test(element.localName)) return false;
+    const idWords = element.id.toLowerCase().split(/[-_]+/).filter(Boolean);
+    if (!idWords.length) return false;
+    const textWords = new Set((element.textContent ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+    return idWords.every(word => textWords.has(word));
 }
 
 export function hasReadableSentence(text: string): boolean {

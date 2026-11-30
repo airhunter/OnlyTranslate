@@ -141,3 +141,28 @@ describe('proseSignals', () => {
     expect(hasReadableSentence('A complete sentence.')).toBe(true)
   })
 })
+
+describe('heading anchor structural hints', () => {
+  function heading(html: string): Element {
+    document.body.innerHTML = html
+    return document.body.firstElementChild!
+  }
+
+  it.each([
+    '<h2 id="the-kitchen-in-your-head-has-no-ticket-rail">The kitchen in your head has no ticket rail</h2>',
+    '<h3 id="wait-isn-t-this-multitasking">Wait, isn’t this multitasking?</h3>',
+    '<h2 id="Search_Results">Search results</h2>',
+  ])('ignores an anchor id generated from the heading text: %s', html => {
+    const element = heading(html)
+    expect(getStructuralHint(element)).not.toContain(element.id)
+  })
+
+  it.each([
+    '<h2 id="search-panel">Search</h2>',
+    '<div id="ticket-rail">Ticket rail</div>',
+    '<h2 id="sidebar">Related reading</h2>',
+  ])('keeps an id that is not just the heading text: %s', html => {
+    const element = heading(html)
+    expect(getStructuralHint(element)).toContain(element.id)
+  })
+})
