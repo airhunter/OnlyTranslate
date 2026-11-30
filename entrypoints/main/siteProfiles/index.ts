@@ -6,6 +6,7 @@ import { bloggerProfile } from './blogger';
 import { claudeNagdyProfile } from './claudeNagdy';
 import { claytonRamseyProfile } from './claytonRamsey';
 import { cnnProfile } from './cnn';
+import { chrisLoyProfile } from './chrisLoy';
 import { decryptProfile } from './decrypt';
 import { devToProfile } from './devTo';
 import { devinDocsProfile } from './devinDocs';
@@ -118,6 +119,7 @@ export const siteProfiles: SiteProfile[] = [
     exercismProfile,
     claudeNagdyProfile,
     decryptProfile,
+    chrisLoyProfile,
     wsjProfile,
     ynetNewsProfile,
     ziggitProfile
