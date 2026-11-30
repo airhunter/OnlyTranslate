@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.16.1](https://github.com/airhunter/OnlyTranslate/compare/v1.16.0...v1.16.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **content:** 识别无 h1 页面中与标题一致的 h2 并修复译文闪烁 ([02b9cc8](https://github.com/airhunter/OnlyTranslate/commit/02b9cc801e57e3288679ea1466f0d5e6ef0ce24d))
+* **video:** 避免网页翻译重复翻译视频字幕层 ([2bb754b](https://github.com/airhunter/OnlyTranslate/commit/2bb754be4357b8dc78174ce57739874e86f7b4af))
+
 # [1.16.0](https://github.com/airhunter/OnlyTranslate/compare/v1.15.0...v1.16.0) (2026-11-20)
 
 

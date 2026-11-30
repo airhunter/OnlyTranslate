@@ -25,6 +25,43 @@ const releaseNoteFallbackLocale: ReleaseNoteLocale = 'zh-CN';
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.16.1',
+    notes: {
+      'zh-CN': {
+        title: '只译 1.16.1：修复字幕重复翻译与网页译文闪烁',
+        items: [
+          '修复视频字幕自动翻译后，再翻译网页会出现两套字幕的问题。',
+          '修复部分网页的标题漏译问题，即使页面没有一级标题，也能识别与浏览器标签页标题一致的二级标题。',
+          '修复部分网站的动画导致网页译文闪烁的问题。'
+        ]
+      },
+      'en-US': {
+        title: 'OnlyTranslate 1.16.1: Duplicate Captions and Flickering Text Fixes',
+        items: [
+          'Fixed duplicate captions appearing when you translate a page after its video captions have been translated automatically.',
+          'Fixed missed headings on some pages. When a page has no visible top-level heading, a second-level heading that matches the browser tab title can now be translated.',
+          'Fixed translated text flickering because of page animations on some sites.'
+        ]
+      },
+      'zh-TW': {
+        title: '只譯 1.16.1：修正字幕重複翻譯與網頁譯文閃爍',
+        items: [
+          '修正影片字幕自動翻譯後，再翻譯網頁會出現兩組字幕的問題。',
+          '修正部分網頁的標題漏譯問題，即使頁面沒有可見的一級標題，也能辨識與瀏覽器分頁標題一致的二級標題。',
+          '修正部分網站的動畫導致網頁譯文閃爍的問題。'
+        ]
+      },
+      'ja-JP': {
+        title: 'OnlyTranslate 1.16.1：字幕の二重表示と訳文のちらつきを修正',
+        items: [
+          '動画の字幕が自動翻訳された後にウェブページを翻訳すると、字幕が二重に表示される問題を修正しました。',
+          '一部のページで見出しが翻訳されない問題を修正しました。最上位の見出しが表示されていない場合も、ブラウザーのタブ名と一致する第2レベルの見出しを翻訳できます。',
+          '一部のサイトでページのアニメーションにより訳文がちらつく問題を修正しました。'
+        ]
+      }
+    }
+  },
+  {
     version: '1.16.0',
     notes: {
       'zh-CN': {

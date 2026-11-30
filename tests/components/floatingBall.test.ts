@@ -170,7 +170,12 @@ describe('FloatingBall', () => {
     wrapper.unmount()
   })
 
-  it('syncs translation state from external page actions without toggling translation again', async () => {
+  it('syncs translation state from external page actions without toggling translation again', async ({ onTestFinished }) => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.clearAllTimers()
+      vi.useRealTimers()
+    })
     const onTranslationToggle = vi.fn()
     const wrapper = mount(FloatingBall, {
       props: {
