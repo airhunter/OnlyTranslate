@@ -1,0 +1,9 @@
+{
+  "name": "A matching h2 does not replace a visible h1 as document title evidence",
+  "url": "https://blog.example/notes/early-web-years/",
+  "documentTitle": "Early web years were a quiet balance",
+  "scope": "smart",
+  "html": "document-title-h2-with-h1.html",
+  "include": ["body-1", "body-2", "body-3"],
+  "exclude": ["page-title"]
+}

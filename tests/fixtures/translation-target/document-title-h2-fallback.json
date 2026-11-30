@@ -1,0 +1,9 @@
+{
+  "name": "A leading h2 matching document metadata is the title when the page has no h1",
+  "url": "https://blog.example/notes/early-web-years/",
+  "documentTitle": "Early web years were a quiet balance",
+  "scope": "smart",
+  "html": "document-title-h2-fallback.html",
+  "include": ["page-title", "section-heading", "body-1", "body-2", "body-3"],
+  "exclude": ["published"]
+}

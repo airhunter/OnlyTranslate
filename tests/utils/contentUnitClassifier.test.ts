@@ -30,6 +30,38 @@ describe('contentUnitClassifier', () => {
     expect(decision()).not.toBe(true)
   })
 
+  it('falls back to the first visible h2 matching page metadata only while no h1 is visible', () => {
+    document.title = 'Building shared tools • Workshop notes'
+    document.body.innerHTML = '<h2 id="hidden" hidden>Building shared tools</h2><div><h2 id="primary">Building shared tools</h2></div><h2 id="later">Building shared tools</h2><main><p>A short article.</p></main>'
+    const heading = document.querySelector('#primary')!
+    const context = createScanContext()
+    const decision = () => getCachedContentUnitDecision(context, heading, classifyContentUnit)
+    expect(decision()).toMatchObject({ action: 'allow', kind: 'title', documentTitle: true })
+    expect(classifyContentUnit(document.querySelector('#later')!).documentTitle).not.toBe(true)
+
+    // A hidden h1 is not a visible page title and must not veto the fallback.
+    const hidden = document.createElement('h1')
+    hidden.textContent = 'Site name'
+    hidden.hidden = true
+    document.body.prepend(hidden)
+    expect(decision().documentTitle).toBe(true)
+
+    // The fallback depends on headings in other branches, so it is rechecked without explicit invalidation.
+    hidden.hidden = false
+    expect(decision().documentTitle).not.toBe(true)
+    hidden.remove()
+    expect(decision().documentTitle).toBe(true)
+  })
+
+  it.each([
+    ['a home link', '<h2 id="primary"><a href="/">Quiet Web Journal</a></h2>', 'Quiet Web Journal - Notes'],
+    ['a partial word match', '<h2 id="primary">Building shared tools</h2>', 'Building shared toolshed'],
+  ])('does not infer an h2 document title from %s', (_name, html, title) => {
+    document.title = title
+    document.body.innerHTML = `<div>${html}</div><main><p>A short article.</p></main>`
+    expect(classifyContentUnit(document.querySelector('#primary')!).reasons).not.toContain('document-title-heading')
+  })
+
   it.each(['h1', 'span role="heading" aria-level="1"'])('recognizes a unique %s that agrees with page title metadata', heading => {
     const tag = heading.split(' ')[0]
     document.title = 'Building shared tools • Workshop notes'

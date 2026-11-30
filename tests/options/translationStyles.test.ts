@@ -23,6 +23,15 @@ describe('bilingual translation styles', () => {
     expect(declarations).not.toContain('border-bottom')
   })
 
+  it('keeps site descendant animations off inserted nodes while the loading spinner keeps spinning', () => {
+    const inserted = stylesheet.match(/\.only-translate-bilingual-content,\s*\.only-translate-bilingual-content \*,[^{]*\{([^}]*)\}/)
+    expect(inserted?.[0]).toContain('.only-translate-retry-wrapper *')
+    expect(inserted?.[0]).toContain('.only-translate-bilingual-original')
+    expect(inserted?.[1]).toContain('animation: none !important')
+    expect(getRuleDeclarations('.only-translate-loading:not(.static)')).toContain('animation: spin 1s linear infinite !important')
+    expect(stylesheet).toMatch(/\.only-translate-loading\.static\s*\{\s*animation: none !important;\s*\}/)
+  })
+
   it('uses the outer bilingual content node only as the managed insertion boundary', () => {
     const declarations = getRuleDeclarations('.only-translate-bilingual-content')
 

@@ -1,0 +1,9 @@
+{
+  "name": "An h2 linking to the home page is a site name even when it matches document metadata",
+  "url": "https://blog.example/",
+  "documentTitle": "Quiet Web Journal - Notes on technology",
+  "scope": "smart",
+  "html": "document-title-h2-home-link.html",
+  "include": ["body-1", "body-2", "body-3"],
+  "exclude": ["site-name"]
+}

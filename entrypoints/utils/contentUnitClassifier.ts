@@ -1,4 +1,5 @@
 import { withPageTranslateOverride } from '@/entrypoints/utils/pageTranslateOptOut';
+import { isElementVisible } from '@/entrypoints/utils/domVisibility';
 import {
     getCachedContentUnitDecision,
     isLikelyReadingCandidate,
@@ -198,12 +199,48 @@ function shouldVisitReadingCandidate(element: Element, options: CollectReadingUn
 }
 
 function isDocumentTitleHeading(element: Element, metrics: UnitMetrics): boolean {
-    const selector = 'h1, [role="heading"][aria-level="1"]';
-    if (!element.matches(selector) || !looksLikeTitleText(metrics.text)) return false;
+    const primary = element.matches(PRIMARY_HEADING_SELECTOR);
+    if (!primary && !element.matches(SECONDARY_HEADING_SELECTOR)) return false;
+    if (!looksLikeTitleText(metrics.text)) return false;
     if (metrics.buttonCount || metrics.linkCount > 1) return false;
-    const title = element.ownerDocument.title.replace(/\s+/g, ' ').trim().toLowerCase();
-    const text = metrics.text.toLowerCase();
-    return title === text || title.startsWith(text + ' ');
+    if (!matchesDocumentTitle(element.ownerDocument, metrics.text)) return false;
+    return primary || isFallbackDocumentTitleHeading(element);
+}
+
+const PRIMARY_HEADING_SELECTOR = 'h1, [role="heading"][aria-level="1"]';
+const SECONDARY_HEADING_SELECTOR = 'h2, [role="heading"][aria-level="2"]';
+
+function matchesDocumentTitle(doc: Document, text: string): boolean {
+    const title = doc.title.replace(/\s+/g, ' ').trim().toLowerCase();
+    const normalized = text.toLowerCase();
+    return normalized !== '' && (title === normalized || title.startsWith(normalized + ' '));
+}
+
+// 结果依赖整页的一级标题和其他二级标题，扫描缓存需要对这类节点重新判定。
+export function isDocumentTitleFallbackCandidate(element: Element): boolean {
+    return element.matches(SECONDARY_HEADING_SELECTOR)
+        && matchesDocumentTitle(element.ownerDocument, getNormalizedText(element));
+}
+
+// 部分博客模板没有 h1，而是用与 <title> 一致的 h2 作文章标题。
+// 只有页面没有可见一级标题时才回退，并且只认第一个匹配的可见 h2；指向首页的标题通常是站点名。
+function isFallbackDocumentTitleHeading(element: Element): boolean {
+    const doc = element.ownerDocument;
+    if (Array.from(doc.querySelectorAll(PRIMARY_HEADING_SELECTOR)).some(heading => isElementVisible(heading))) return false;
+    if (Array.from(element.querySelectorAll<HTMLAnchorElement>('a[href]')).some(isHomeLink)) return false;
+    const first = Array.from(doc.querySelectorAll(SECONDARY_HEADING_SELECTOR)).find(heading =>
+        matchesDocumentTitle(doc, getNormalizedText(heading)) && isElementVisible(heading));
+    return first === element;
+}
+
+function isHomeLink(link: HTMLAnchorElement): boolean {
+    try {
+        const base = link.ownerDocument.baseURI;
+        const url = new URL(link.getAttribute('href') ?? '', base);
+        return url.origin === new URL(base).origin && url.pathname === '/';
+    } catch {
+        return false;
+    }
 }
 
 function scoreTitle(element: Element, metrics: UnitMetrics): number {

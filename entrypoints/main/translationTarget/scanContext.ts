@@ -1,7 +1,7 @@
 import { isElementVisible, isElementSelfHidden } from '@/entrypoints/utils/domVisibility';
 export { isElementVisible } from '@/entrypoints/utils/domVisibility';
 import { invalidateContentFilterCache, type ContentFilterDecision } from '@/entrypoints/utils/contentFilter';
-import type { ContentUnitDecision } from '@/entrypoints/utils/contentUnitClassifier';
+import { isDocumentTitleFallbackCandidate, type ContentUnitDecision } from '@/entrypoints/utils/contentUnitClassifier';
 import {
     getProseEvidence,
     getStructuralHint,
@@ -317,7 +317,7 @@ export function getCachedContentUnitDecision(
 ): ContentUnitDecision {
     // Primary headings depend on document metadata and headings in other branches.
     // A local mutation cannot invalidate all those dependencies; these few nodes are rechecked.
-    const primaryHeading = element.matches('h1, [role="heading"][aria-level="1"]');
+    const primaryHeading = element.matches('h1, [role="heading"][aria-level="1"]') || isDocumentTitleFallbackCandidate(element);
     const cached = primaryHeading ? undefined : context?.contentUnit.get(element);
     if (cached) return cached;
 

@@ -47,6 +47,24 @@
     cursor: pointer;
 }
 
+/* 网站常用 `h2 span` 这类后代选择器给装饰元素加动画（如闪烁光标），
+   插入到同一容器内的译文和状态节点不能继承这些动画。原文包裹层只保护自身，内部仍是网站原有节点。 */
+.only-translate-bilingual-content,
+.only-translate-bilingual-content *,
+.only-translate-retry-wrapper,
+.only-translate-retry-wrapper *,
+.only-translate-bilingual-original {
+    animation: none !important;
+}
+
+.only-translate-loading:not(.static) {
+    animation: spin 1s linear infinite !important;
+}
+
+.only-translate-loading.static {
+    animation: none !important;
+}
+
 /* 输入框翻译相关样式 - 柔和呼吸效果 */
 @keyframes inputBoxTranslating {
     0% {
