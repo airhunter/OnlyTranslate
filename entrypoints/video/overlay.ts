@@ -27,6 +27,8 @@ export class SubtitleOverlay {
 
         const overlay = document.createElement('div')
         overlay.id = OVERLAY_ID
+        // 字幕已由视频翻译渲染，网页翻译和浏览器翻译不能再把它当正文翻译一遍。
+        overlay.setAttribute('translate', 'no')
         overlay.style.cssText = [
             'position:absolute',
             'bottom:8%',
