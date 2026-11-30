@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 const mockConfig = vi.hoisted(() => ({
   to: 'zh-Hans',
   bidirectionalTranslation: false,
-  bidirectionalTarget: 'en'
+  bidirectionalTarget: 'en',
+  translateChineseVariants: false
 }))
 
 vi.mock('@/entrypoints/utils/config', () => ({
@@ -18,10 +19,38 @@ import { detectlang } from '@/entrypoints/utils/common'
 import { resolveTranslationDirection } from '../../entrypoints/utils/translationDirection'
 
 describe('resolveTranslationDirection', () => {
+  it.each([
+    ['zh-Hant', 'zh-Hans'],
+    ['zh-Hans', 'zh-Hant'],
+    ['zh-Hant', 'zh-Hant'],
+  ])('treats %s text as the same language as a %s target by default', (source, target) => {
+    mockConfig.to = target
+    vi.mocked(detectlang).mockReturnValue(source)
+
+    expect(resolveTranslationDirection('中文')).toEqual({ sourceLang: source, targetLang: target, shouldTranslate: false })
+  })
+
+  it('translates between Simplified and Traditional Chinese when variant translation is enabled', () => {
+    mockConfig.translateChineseVariants = true
+    vi.mocked(detectlang).mockReturnValue('zh-Hant')
+
+    expect(resolveTranslationDirection('繁體中文')).toEqual({ sourceLang: 'zh-Hant', targetLang: 'zh-Hans', shouldTranslate: true })
+  })
+
+  it('sends Traditional Chinese to the bidirectional target only while variants are the same language', () => {
+    mockConfig.bidirectionalTranslation = true
+    vi.mocked(detectlang).mockReturnValue('zh-Hant')
+
+    expect(resolveTranslationDirection('繁體中文').targetLang).toBe('en')
+    mockConfig.translateChineseVariants = true
+    expect(resolveTranslationDirection('繁體中文')).toEqual({ sourceLang: 'zh-Hant', targetLang: 'zh-Hans', shouldTranslate: true })
+  })
+
   beforeEach(() => {
     mockConfig.to = 'zh-Hans'
     mockConfig.bidirectionalTranslation = false
     mockConfig.bidirectionalTarget = 'en'
+    mockConfig.translateChineseVariants = false
     vi.clearAllMocks()
   })
 
@@ -99,12 +128,19 @@ describe('resolveTranslationDirection', () => {
     })
   })
 
-  it('keeps Traditional Chinese as the target when the detector only identifies Chinese', () => {
+  it('treats Simplified Chinese as the Traditional target language unless variant translation is enabled', () => {
     mockConfig.to = 'zh-Hant'
     mockConfig.bidirectionalTranslation = true
     vi.mocked(detectlang).mockReturnValue('zh-Hans')
 
-    expect(resolveTranslationDirection('繁體中文')).toEqual({
+    expect(resolveTranslationDirection('简体中文')).toEqual({
+      sourceLang: 'zh-Hans',
+      targetLang: 'en',
+      shouldTranslate: true
+    })
+
+    mockConfig.translateChineseVariants = true
+    expect(resolveTranslationDirection('简体中文')).toEqual({
       sourceLang: 'zh-Hans',
       targetLang: 'zh-Hant',
       shouldTranslate: true

@@ -22,6 +22,7 @@ import {
     type VideoSubtitleCacheSession,
 } from './cache'
 import { config } from '@/entrypoints/utils/config'
+import { isSameTranslationLanguage } from '@/entrypoints/utils/translationDirection'
 import { t } from '@/entrypoints/utils/i18n/content'
 import { urls } from '@/entrypoints/utils/constant'
 import { services, servicesType } from '@/entrypoints/utils/option'
@@ -518,7 +519,7 @@ function resolveEffectiveSubtitleTarget(sourceLanguage?: string): string {
     if (
         config.bidirectionalTranslation
         && config.bidirectionalTarget
-        && normalizeSubtitleLanguage(sourceLanguage) === normalizeSubtitleLanguage(config.to)
+        && isSameTranslationLanguage(normalizeSubtitleLanguage(sourceLanguage), normalizeSubtitleLanguage(config.to))
     ) {
         return config.bidirectionalTarget
     }

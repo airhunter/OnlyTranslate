@@ -8,6 +8,7 @@ import type {
 import { SUBTITLE_TRANSLATION_PROMPT_VERSION } from '@/entrypoints/service/subtitle'
 import { config } from '@/entrypoints/utils/config'
 import { detectlang } from '@/entrypoints/utils/common'
+import { isSameTranslationLanguage } from '@/entrypoints/utils/translationDirection'
 import { defaultOption, services, servicesType } from '@/entrypoints/utils/option'
 import { enqueueTranslation } from '@/entrypoints/utils/translateQueue'
 import {
@@ -93,7 +94,7 @@ function resolveSubtitleDirection(job: SubtitleTranslationJob): SubtitleTranslat
     if (
         config.bidirectionalTranslation
         && config.bidirectionalTarget
-        && sourceLanguage === normalizeLanguage(config.to)
+        && isSameTranslationLanguage(sourceLanguage, normalizeLanguage(config.to))
     ) {
         targetLanguage = normalizeLanguage(config.bidirectionalTarget)
     }
@@ -101,7 +102,7 @@ function resolveSubtitleDirection(job: SubtitleTranslationJob): SubtitleTranslat
     return {
         sourceLanguage,
         targetLanguage,
-        shouldTranslate: Boolean(sourceLanguage && targetLanguage && sourceLanguage !== targetLanguage),
+        shouldTranslate: Boolean(sourceLanguage && targetLanguage && !isSameTranslationLanguage(sourceLanguage, targetLanguage)),
     }
 }
 

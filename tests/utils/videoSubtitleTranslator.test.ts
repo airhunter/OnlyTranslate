@@ -17,6 +17,7 @@ const mockConfig = vi.hoisted(() => ({
   bidirectionalTranslation: false,
   bidirectionalTarget: 'en',
   videoSubtitleFastMode: true,
+  translateChineseVariants: false,
   user_role: {} as Record<string, string>,
   system_role: {} as Record<string, string>,
 }))
@@ -96,6 +97,7 @@ describe('video subtitle translator', () => {
     mockConfig.bidirectionalTranslation = false
     mockConfig.bidirectionalTarget = 'en'
     mockConfig.videoSubtitleFastMode = true
+    mockConfig.translateChineseVariants = false
     mockConfig.user_role = {}
     mockConfig.system_role = {}
     mockDetectlang.mockReturnValue('en')
@@ -155,6 +157,22 @@ describe('video subtitle translator', () => {
       expect(mockSendMessage.mock.calls[0][0]).not.toHaveProperty('useCache')
     },
   )
+
+  it('keeps Traditional Chinese captions for a Simplified target unless variant translation is enabled', async () => {
+    const job = createJob({
+      sourceLanguage: 'zh-TW',
+      entries: [{ id: 'target-1', role: 'target', text: '這部影片介紹了新功能。' }],
+    })
+
+    await expect(translateSubtitleBatch(job)).resolves.toEqual([
+      expect.objectContaining({ id: 'target-1', translatedText: '這部影片介紹了新功能。' }),
+    ])
+    expect(mockSendMessage).not.toHaveBeenCalled()
+
+    mockConfig.translateChineseVariants = true
+    await translateSubtitleBatch(job)
+    expect(mockSendMessage).toHaveBeenCalledWith(expect.objectContaining({ sourceLang: 'zh-Hant', targetLang: 'zh-Hans' }))
+  })
 
   it('uses the normalized track language without detecting each short subtitle', async () => {
     const job = createJob({

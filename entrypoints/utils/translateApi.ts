@@ -18,7 +18,7 @@ import browser from 'webextension-polyfill';
 import { config } from './config';
 import { cache } from './cache';
 import { storage } from '@wxt-dev/storage';
-import { resolveTranslationDirection } from './translationDirection';
+import { isSameTranslationLanguage, resolveTranslationDirection } from './translationDirection';
 import { t } from './i18n';
 import { customModelString, defaultOption, isServiceConfigured, services, servicesType } from './option';
 import { getCustomProviderProtocol } from './providerEndpoint';
@@ -431,10 +431,12 @@ export async function translateText(
   }
 
   const detectedDirection = resolveTranslationDirection(safeOrigin);
+  const sourceLang = sourceLangHint ?? detectedDirection.sourceLang;
+  const targetLang = targetLangHint ?? detectedDirection.targetLang;
   const direction = {
-    sourceLang: sourceLangHint ?? detectedDirection.sourceLang,
-    targetLang: targetLangHint ?? detectedDirection.targetLang,
-    shouldTranslate: (sourceLangHint ?? detectedDirection.sourceLang) !== (targetLangHint ?? detectedDirection.targetLang),
+    sourceLang,
+    targetLang,
+    shouldTranslate: !isSameTranslationLanguage(sourceLang, targetLang),
   };
 
   // 如果本次目标语言与当前文本语言相同，直接返回原文

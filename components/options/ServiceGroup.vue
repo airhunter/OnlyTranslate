@@ -51,6 +51,15 @@
                 </div>
                 <p class="bidirectional-help">{{ bidirectionalHelpText }}</p>
               </div>
+
+              <div v-if="showChineseVariantsSetting" class="dashboard-setting-row">
+                <span class="setting-label">{{ t('options.service.chineseVariants') }}</span>
+                <div class="setting-control bidirectional-toggle">
+                  <el-switch v-model="config.translateChineseVariants" />
+                  <span class="toggle-status">{{ config.translateChineseVariants ? t('options.service.enabled') : t('options.service.notEnabled') }}</span>
+                </div>
+              </div>
+              <p v-if="showChineseVariantsSetting" class="bidirectional-help">{{ t('options.service.chineseVariantsHelp') }}</p>
             </div>
           </div>
           
@@ -515,6 +524,10 @@ const currentServiceDisplay = computed(() => {
 const getLanguageLabel = (value: string) => {
   return options.to.find(item => item.value === value)?.label || value
 }
+
+// 只有目标语言涉及中文时，简繁互译才会影响翻译方向。
+const showChineseVariantsSetting = computed(() => [config.value.to, config.value.bidirectionalTranslation ? config.value.bidirectionalTarget : '']
+  .some(lang => /^zh(-|$)/i.test(lang || '')))
 
 const bidirectionalHelpText = computed(() => {
   const defaultTarget = getLanguageLabel(config.value.to)

@@ -64,7 +64,8 @@ vi.mock('@/entrypoints/utils/translateQueue', () => ({
 }))
 
 vi.mock('@/entrypoints/utils/translationDirection', () => ({
-  resolveTranslationDirection: mockResolveTranslationDirection
+  resolveTranslationDirection: mockResolveTranslationDirection,
+  isSameTranslationLanguage: (sourceLang: string, targetLang: string) => sourceLang === targetLang
 }))
 
 import {
