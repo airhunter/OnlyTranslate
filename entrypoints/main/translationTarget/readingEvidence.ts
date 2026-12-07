@@ -1,6 +1,6 @@
 import { withPageTranslateOverride } from '@/entrypoints/utils/pageTranslateOptOut';
 import { getTranslatableTextWithProtectedInline } from '@/entrypoints/main/dom';
-import { getContentFilterDecision, hasPromotionalCallToAction, NEWSLETTER_INVITATION_PATTERN } from '@/entrypoints/utils/contentFilter';
+import { getContentFilterDecision, getPromotionalCallToActions, hasPromotionalCallToAction, NEWSLETTER_INVITATION_PATTERN } from '@/entrypoints/utils/contentFilter';
 import { classifyContentUnit } from '@/entrypoints/utils/contentUnitClassifier';
 import { getProseEvidence, type ProseEvidence } from '@/entrypoints/utils/proseSignals';
 import { composedClosest, getComposedParentElement } from './composedTree';
@@ -61,7 +61,7 @@ export function getReadingPurposeDecision(node: Element, context?: ScanContext, 
     if (!carrier) return { policy: 'skip-self', reason: 'reading-context-budget' };
     const region = composedClosest(node, 'aside, [role="complementary"], [role="note"], [itemprop="commentText"], [data-comment-body], .comment-body, .comment-content') ?? getComposedParentElement(carrier) ?? node;
     if (hasPromotionalCallToAction(node)) return { policy: 'skip-self', reason: 'promotional-reading-context' };
-    if (!region.matches('article, main, body, html') && hasPromotionalCallToAction(region)) {
+    if (!region.matches('article, main, body, html') && hasPromotionalCallToAction(region) && !isBranchLevelPromotion(region)) {
         const compoundRegion = region.matches('aside, [role="complementary"], [role="note"]')
             ? false : hasCompoundReadingBranches(region, flowContext, budget);
         if (compoundRegion === undefined) return { policy: 'skip-self', reason: 'reading-context-budget' };
@@ -196,4 +196,30 @@ export function getReadingProseEvidence(node: Element, context?: ScanContext, bu
         if (context) context.stats.budgetDeferredReadingSubtrees++;
         return undefined;
     }
+}
+
+// A call to action nested in a child branch that has its own text (for example an
+// author row) belongs to that branch, not to the sibling titles and paragraphs.
+// Actions placed directly in the region, or in a wrapper holding only controls,
+// still mark the whole region as a promotion module.
+function isBranchLevelPromotion(region: Element): boolean {
+    const actions = getPromotionalCallToActions(region);
+    return actions.length > 0 && actions.every((action) => {
+        let branch = action;
+        while (branch.parentElement && branch.parentElement !== region) branch = branch.parentElement;
+        return branch !== action && branch.parentElement === region && hasTextOutsideControls(branch, actions);
+    });
+}
+
+const FORM_CONTROL = 'button, [role="button"], input, select, textarea, label, script, style, noscript, template, svg, [hidden], [aria-hidden="true"]';
+function hasTextOutsideControls(branch: Element, actions: Element[]): boolean {
+    const walker = branch.ownerDocument.createTreeWalker(branch, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+        acceptNode: node => node instanceof Element
+            ? actions.includes(node) || node.matches(FORM_CONTROL) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+            : NodeFilter.FILTER_ACCEPT
+    });
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        if (text.textContent?.trim()) return true;
+    }
+    return false;
 }

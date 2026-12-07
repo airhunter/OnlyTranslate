@@ -1,0 +1,8 @@
+{
+  "name": "Keeps the article header title and standfirst when the header also carries a subscribe action",
+  "url": "https://field-notes.example/research/smaller-field-teams/",
+  "scope": "smart",
+  "html": "article-header-call-to-action.html",
+  "include": ["article-title", "article-dek", "article-paragraph"],
+  "exclude": ["subscribe", "offer", "offer-cta"]
+}

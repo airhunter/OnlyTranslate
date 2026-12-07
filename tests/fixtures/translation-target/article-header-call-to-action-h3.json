@@ -1,0 +1,8 @@
+{
+  "name": "Keeps a div-only h3 article header whose subscribe action sits in the author row while in-article promotion modules stay excluded",
+  "url": "https://field-notes.example/research/smaller-field-teams-h3/",
+  "scope": "smart",
+  "html": "article-header-call-to-action-h3.html",
+  "include": ["article-title", "article-dek", "article-paragraph"],
+  "exclude": ["subscribe", "offer", "offer-cta", "newsletter-copy", "newsletter-cta", "membership-copy", "membership-cta"]
+}

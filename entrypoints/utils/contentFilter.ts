@@ -108,6 +108,22 @@ export function hasPromotionalCallToAction(element: Element): boolean {
         || Array.from(element.querySelectorAll('input[type="email"]')).some(isControlVisible);
 }
 
+// The concrete controls behind a promotional call to action. Region-wide newsletter
+// wording is not attributed to one control, so it is not returned here.
+export function getPromotionalCallToActions(element: Element): Element[] {
+    return [
+        ...Array.from(element.querySelectorAll(INTERACTIVE_CONTROL_SELECTOR)).filter(isPromotionalActionControl),
+        ...Array.from(element.querySelectorAll('input[type="email"]')).filter(isControlVisible)
+    ];
+}
+
+const INTERACTIVE_CONTROL_SELECTOR = 'a, button, [role="button"], input[type="button"], input[type="submit"]';
+
+function isPromotionalActionControl(item: Element): boolean {
+    const text = getVisibleControlText(item);
+    return PROMOTIONAL_ACTION_PATTERN.test(text) || NEWSLETTER_INVITATION_PATTERN.test(text) || /^(?:donate|donate now)$/i.test(text);
+}
+
 function isShareBlock(element: Element, hint: string, metrics: BlockMetrics): boolean {
     if (isReadableParagraphLeaf(element, metrics)) return false;
     if (isReadableGeneratedDirectTextTarget(element, metrics)) return false;
@@ -265,8 +281,7 @@ function computeBlockMetrics(element: Element): BlockMetrics {
         interactiveSignalText,
         // Complete donation action labels are control evidence; ordinary prose
         // and informational links such as "How to donate" are not.
-        hasPromotionalAction: interactive.some(item => PROMOTIONAL_ACTION_PATTERN.test(getVisibleControlText(item))
-            || NEWSLETTER_INVITATION_PATTERN.test(getVisibleControlText(item)) || /^(?:donate|donate now)$/i.test(getVisibleControlText(item))),
+        hasPromotionalAction: interactive.some(isPromotionalActionControl),
         longParagraphCount,
         hasCodeOrTable: element.querySelector('pre, code, table') !== null,
         hasSocialLinks: links.some(link => SOCIAL_LINK_PATTERN.test(link.getAttribute('href') ?? '')),
