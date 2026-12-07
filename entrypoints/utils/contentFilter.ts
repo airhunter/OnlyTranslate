@@ -8,8 +8,8 @@ import {
     type ProseEvidence
 } from '@/entrypoints/utils/proseSignals';
 
-const NOISE_TAGS = new Set(['nav', 'aside', 'footer', 'form', 'dialog']);
-const NOISE_ROLES = new Set(['navigation', 'complementary', 'contentinfo', 'dialog']);
+const NOISE_TAGS = new Set(['nav', 'aside', 'footer', 'form']);
+const NOISE_ROLES = new Set(['navigation', 'complementary', 'contentinfo']);
 
 const SHARE_PATTERN = /\b(share|social|facebook|linkedin|twitter|x-platform|x platform|x\.com|medium|youtube|instagram|threads|mastodon|bluesky)\b/i;
 const SOCIAL_LINK_PATTERN = /\b(facebook\.com|linkedin\.com|twitter\.com|x\.com|medium\.com|youtube\.com|youtu\.be|instagram\.com|threads\.net|mastodon\.social|bsky\.app)\b/i;
@@ -157,6 +157,30 @@ function isReadableGeneratedDirectTextTarget(element: Element, metrics: BlockMet
 function hasReadableParagraphDescendant(element: Element): boolean {
     return Array.from(element.querySelectorAll('p, blockquote, li, figcaption'))
         .some(item => isReadableParagraphLeaf(item, getBlockMetrics(item)));
+}
+
+// A share skip proven by concrete links/controls belongs to the branch holding them;
+// a container that declares a share purpose in its structural hint still covers its whole subtree.
+// Outer containers inherit the same evidence, so the split is judged at the closest such container.
+export function isShareSkipOutsideBranch(ancestor: Element, node: Element): boolean {
+    if (ancestor === node || !ancestor.contains(node) || !isLocatedShareBlock(ancestor)) return false;
+    let branch = node;
+    for (let parent = node.parentElement; parent; branch = parent, parent = parent.parentElement) {
+        if (isLocatedShareBlock(parent)) return !hasShareEvidence(branch);
+        if (parent === ancestor) break;
+    }
+    return false;
+}
+
+function isLocatedShareBlock(element: Element): boolean {
+    const hint = getElementStructuralSignalText(element);
+    return !SHARE_PATTERN.test(hint) && isShareBlock(element, hint, getBlockMetrics(element));
+}
+
+function hasShareEvidence(element: Element): boolean {
+    return [element, ...Array.from(element.querySelectorAll(INTERACTIVE_CONTROL_SELECTOR))]
+        .some(control => control.matches(INTERACTIVE_CONTROL_SELECTOR) && (SHARE_PATTERN.test(getNormalizedText(control))
+            || (control.matches('a') && SOCIAL_LINK_PATTERN.test(control.getAttribute('href') ?? ''))));
 }
 
 function isTagCluster(element: Element, hint: string, metrics: BlockMetrics): boolean {

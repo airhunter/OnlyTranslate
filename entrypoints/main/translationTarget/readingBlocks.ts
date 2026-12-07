@@ -13,7 +13,9 @@ const TEXT_BLOCK = 'p, li, blockquote, figcaption, dd, div, section, article';
 const BLOCK_CHILDREN = 'p, li, blockquote, figcaption, dd, div, section, article, ul, ol, table, h1, h2, h3, h4, h5, h6, [role="heading"]';
 const HEADING = 'h1, h2, h3, h4, h5, h6, [role="heading"], strong, b';
 const GROUP_BOUNDARY = 'article, main, section, aside, [role="article"], [role="main"], [role="note"], [role="complementary"]';
-const HARD_BOUNDARY = 'nav, footer, form, dialog, a, button, [role="button"], [role="navigation"], [role="contentinfo"], [role="dialog"], [hidden], [aria-hidden="true"], .notranslate, [translate="no"]';
+const HARD_BOUNDARY = 'nav, footer, form, a, button, [role="button"], [role="navigation"], [role="contentinfo"], [hidden], [aria-hidden="true"], .notranslate, [translate="no"]';
+// A dialog is its own layer; sibling grouping must not cross it.
+const SEPARATE_LAYER = 'dialog, [role="dialog"]';
 
 export function isReadingBlockLeaf(node: Element): boolean {
     if (!node.matches(`${TEXT_BLOCK}, span`) || node.querySelector(BLOCK_CHILDREN)) return false;
@@ -70,9 +72,9 @@ function nextReadingSibling(node: Element, direction: -1 | 1, context: ScanConte
     let sibling = direction < 0 ? carrier.previousElementSibling : carrier.nextElementSibling;
     while (sibling) {
         if (!useContextBudget(context, budget)) return null;
-        if (sibling.matches(`${GROUP_BOUNDARY}, ${HARD_BOUNDARY}`)) return null;
+        if (sibling.matches(`${GROUP_BOUNDARY}, ${HARD_BOUNDARY}, ${SEPARATE_LAYER}`)) return null;
         const branch = unwrapReadingFlowBranch(sibling, context, budget);
-        if (!branch || branch.matches(`${GROUP_BOUNDARY}, ${HARD_BOUNDARY}`)) return null;
+        if (!branch || branch.matches(`${GROUP_BOUNDARY}, ${HARD_BOUNDARY}, ${SEPARATE_LAYER}`)) return null;
         if (branch.textContent?.trim()) return branch;
         if (branch.childElementCount || branch.id || branch.classList.length) return null;
         sibling = direction < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;

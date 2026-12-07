@@ -57,6 +57,25 @@ describe('shared reading evidence', () => {
     expect(resolveAutoTranslationTarget('smart').nodes).not.toContain(document.getElementById('offer'))
   })
 
+  it.each([
+    '/groups/collectors/user/1157913293/', '/user/sunny_garden/', '/u/maria', '/users/42/maria-lopez',
+    '/authors/jane-doe', '/@jane', '/profile.php?id=7', '/user?id=jane', '/people/jane-doe', 'https://forum.example/members/7'
+  ])('treats a target made only of a profile link as a name: %s', href => {
+    document.body.innerHTML = `<main><p>${first}</p><div id="label"><a href="${href}"><span id="inner">Jane Doe</span></a></div></main>`
+    expect(getReadingPurposeDecision(document.getElementById('label')!)).toEqual({ policy: 'skip-subtree', reason: 'profile-link-label' })
+    expect(getReadingPurposeDecision(document.getElementById('inner')!)).toEqual({ policy: 'skip-subtree', reason: 'profile-link-label' })
+  })
+
+  it.each([
+    ['an article link', '<a href="/news/2026/seed-library-opens">Volunteers open a seed library</a>'],
+    ['a path that only contains a profile word', '<a href="/guides/users-guide">Users guide</a>'],
+    ['a mention inside a reply', '<a href="/u/leafy_greens">u/leafy_greens</a> is right, start with basil and mint because they forgive mistakes.'],
+    ['a byline with its own words', 'By <a href="/authors/jane-doe">Jane Doe</a>']
+  ])('does not treat %s as a profile name', (_, html) => {
+    document.body.innerHTML = `<main><p>${first}</p><div id="label">${html}</div></main>`
+    expect(getReadingPurposeDecision(document.getElementById('label')!).reason).not.toBe('profile-link-label')
+  })
+
   it('does not assemble an invitation from two separate ordinary links', () => {
     document.body.innerHTML = `<main><p>${first}</p></main><section><p id="copy"><a href="/expedition">Join expedition</a>. ${second} Our <a href="/format">Newsletter format guide</a> explains the complete document format.</p></section>`
     expect(getReadingPurposeDecision(document.getElementById('copy')!, createScanContext()).policy).toBe('keep')

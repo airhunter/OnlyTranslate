@@ -1,0 +1,8 @@
+{
+  "name": "Leaves person profile link labels out while keeping replies that mention people and nearby reading text",
+  "url": "https://garden-news.example/balcony-herbs",
+  "scope": "smart",
+  "html": "profile-link-labels.html",
+  "include": ["p-heading", "p-lead", "r-text", "n-text-1", "n-text-2"],
+  "textExcludes": ["sunny_garden", "Maria Lopez"]
+}

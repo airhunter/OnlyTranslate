@@ -1,0 +1,33 @@
+{
+  "name": "Translates a post and all of its comments, including short ones, when they are shown inside a modal dialog",
+  "url": "https://www.facebook.com/groups/collectors/posts/1/",
+  "scope": "smart",
+  "html": "social-post-modal.html",
+  "include": [
+    "x-message",
+    "x-c1-text",
+    "x-c2-text",
+    "x-c3-text"
+  ],
+  "exclude": [
+    "x-close",
+    "x-reactions",
+    "x-sort",
+    "x-c1-react",
+    "x-c1-respond",
+    "x-composer"
+  ],
+  "textExcludes": [
+    "4月23日",
+    "32分钟",
+    "40分钟",
+    "45分钟",
+    "最相关",
+    "回复",
+    "写评论",
+    "Mia Chen",
+    "Alex Kim",
+    "Ravi Patel",
+    "Lena Ortiz"
+  ]
+}

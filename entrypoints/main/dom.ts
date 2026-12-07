@@ -1,5 +1,6 @@
 import { keepSelectorCompatFn, selectCompatFn, textExcludeCompatFn, type SelectCompatContext } from "@/entrypoints/main/compat";
 import { withPageTranslateOverride } from '@/entrypoints/utils/pageTranslateOptOut';
+import { isShareSkipOutsideBranch } from '@/entrypoints/utils/contentFilter';
 import { getMainDomain } from "@/entrypoints/utils/domain";
 import type { ContentUnitDecision } from "@/entrypoints/utils/contentUnitClassifier";
 import {
@@ -477,8 +478,8 @@ const splitTextGroups = new WeakMap<Element, SplitTextGroup>();
 const preservedNewlineHostTags = new Set(['p', 'li', 'dd', 'blockquote', 'figcaption', 'div']);
 const preservedNewlineExcludedSelector = [
     legacyInlineFlowBlockedAncestorSelector,
-    'pre', 'code', 'textarea', 'input', 'select', 'dialog',
-    '[role="button"]', '[role="dialog"]', '[role="tab"]', '[role="tablist"]',
+    'pre', 'code', 'textarea', 'input', 'select',
+    '[role="button"]', '[role="tab"]', '[role="tablist"]',
     '[hidden]', '[aria-hidden="true"]', '[contenteditable]:not([contenteditable="false"])',
     '.notranslate', '[translate="no"]',
     `.${translationContentClass}`, `[${translatedAttr}="true"]`, directTextTargetSelector
@@ -1227,7 +1228,8 @@ function hasContentFilterSkipSelfAncestor(node: Element, options: GrabAllNodeOpt
 
     let parent = node.parentElement;
     while (parent) {
-        if (getCachedContentFilterDecision(options.scanContext, parent, options.contentFilter) === 'skip-self') {
+        if (getCachedContentFilterDecision(options.scanContext, parent, options.contentFilter) === 'skip-self'
+            && !isShareSkipOutsideBranch(parent, node)) {
             return true;
         }
         parent = parent.parentElement;

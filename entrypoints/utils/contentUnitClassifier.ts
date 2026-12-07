@@ -385,14 +385,14 @@ function scoreForumExcerpt(element: Element, metrics: UnitMetrics): number {
 
 function isStructuralUi(element: Element, metrics: UnitMetrics, allowedPageTranslateRoot?: Element): boolean {
     const tag = element.tagName.toLowerCase();
-    if (['nav', 'footer', 'form', 'dialog'].includes(tag)) return true;
+    if (['nav', 'footer', 'form'].includes(tag)) return true;
     if (tag === 'aside' && !isInReadableContainer(element)) return true;
 
     const role = element.getAttribute('role')?.toLowerCase();
-    if (role && ['navigation', 'menu', 'menubar', 'toolbar', 'tablist', 'tab', 'dialog'].includes(role)) return true;
+    if (role && ['navigation', 'menu', 'menubar', 'toolbar', 'tablist', 'tab'].includes(role)) return true;
     if (role === 'button' && !isRichReadingControl(element, metrics)) return true;
 
-    if (element.closest('nav, footer, form, dialog, [role="navigation"], [role="menu"], [role="toolbar"], [role="tablist"]')) return true;
+    if (element.closest('nav, footer, form, [role="navigation"], [role="menu"], [role="toolbar"], [role="tablist"]')) return true;
     if (element.closest(withPageTranslateOverride('[hidden], [aria-hidden="true"], .notranslate, [translate="no"]', element, allowedPageTranslateRoot))) return true;
     if (isCodeEditorToolbar(element)) return true;
 
@@ -477,7 +477,7 @@ function isCompactNoiseActionCluster(element: Element, metrics: UnitMetrics): bo
 
 function isReadableProseUnit(element: Element, metrics: UnitMetrics): boolean {
     if (metrics.proseEvidence.strength !== 'strong') return false;
-    if (element.closest('nav, footer, form, dialog, [role="navigation"], [role="menu"], [role="toolbar"], [role="tablist"]')) return false;
+    if (element.closest('nav, footer, form, [role="navigation"], [role="menu"], [role="toolbar"], [role="tablist"]')) return false;
     return true;
 }
 
@@ -497,7 +497,7 @@ function getUiPenalty(element: Element, metrics: UnitMetrics): number {
 function isRichReadingControl(element: Element, metrics: UnitMetrics): boolean {
     if (element.getAttribute('role')?.toLowerCase() !== 'button') return false;
     if (element.tagName.toLowerCase() === 'button') return false;
-    if (element.closest('nav, footer, form, dialog, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"]')) return false;
+    if (element.closest('nav, footer, form, [role="navigation"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"]')) return false;
     if (metrics.textLength < 80 || metrics.textLength > 1200) return false;
     if (metrics.linkDensity > 0.35 || metrics.buttonCount > 0) return false;
     if (metrics.childTextBlockCount < 2 || !metrics.hasReadableSentence) return false;

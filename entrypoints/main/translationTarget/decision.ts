@@ -58,8 +58,7 @@ const HARD_SKIP_ROLES = new Set([
     'menubar',
     'toolbar',
     'tablist',
-    'tab',
-    'dialog'
+    'tab'
 ]);
 
 export function decideTranslationTarget(

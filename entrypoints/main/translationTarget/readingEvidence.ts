@@ -1,6 +1,6 @@
 import { withPageTranslateOverride } from '@/entrypoints/utils/pageTranslateOptOut';
 import { getTranslatableTextWithProtectedInline } from '@/entrypoints/main/dom';
-import { getContentFilterDecision, getPromotionalCallToActions, hasPromotionalCallToAction, NEWSLETTER_INVITATION_PATTERN } from '@/entrypoints/utils/contentFilter';
+import { getContentFilterDecision, getPromotionalCallToActions, hasPromotionalCallToAction, isShareSkipOutsideBranch, NEWSLETTER_INVITATION_PATTERN } from '@/entrypoints/utils/contentFilter';
 import { classifyContentUnit } from '@/entrypoints/utils/contentUnitClassifier';
 import { getProseEvidence, type ProseEvidence } from '@/entrypoints/utils/proseSignals';
 import { composedClosest, getComposedParentElement } from './composedTree';
@@ -11,7 +11,10 @@ import {
 } from './scanContext';
 
 const PROTECTED = 'script, style, noscript, template, iframe, pre, input, textarea, select, [hidden], [aria-hidden="true"], .notranslate, [translate="no"]';
-const INTERFACE = 'nav, footer, form, dialog, button, [role="button"], [role="navigation"], [role="contentinfo"], [role="dialog"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"]';
+const INTERFACE = 'nav, footer, form, button, [role="button"], [role="navigation"], [role="contentinfo"], [role="menu"], [role="menubar"], [role="toolbar"], [role="tablist"]';
+// Dialogs are separate layers: their text does not join surrounding prose, but
+// whether that text is reading content is decided by the same evidence as elsewhere.
+const SEPARATE_LAYER = 'dialog, [role="dialog"]';
 const METADATA_REGION = /\b(author|byline|bio|rights|rightslink|permissions|references|bibliography|citation|metrics|copyright|footer|attribution|metabox|metadata)\b/i;
 const AUXILIARY_MODULE = /\b(ad|ads|advertisement|advertising|billboard|related|recommended|recommendations|share|social)\b/i;
 const CONTROL_REGION = /\b(cookie|consent|toolbar|form)\b/i;
@@ -43,6 +46,24 @@ function isMetadataModule(node: Element): boolean {
         && !composedClosest(node, 'article, main, [role="article"], [role="main"]');
 }
 
+// A target whose whole text is one link to a person's page is a name or handle, not reading text.
+const PROFILE_PATH_SEGMENT = /^(?:users?|u|profiles?|profile\.php|people|members?|authors?|@[^/]+)$/i;
+
+function isProfileLinkLabel(node: Element): boolean {
+    const text = node.textContent?.replace(/\s+/g, ' ').trim();
+    if (!text) return false;
+    const enclosingLink = composedClosest(node, 'a[href]');
+    const labelledLinks = (enclosingLink ? [enclosingLink] : Array.from(node.querySelectorAll('a[href]')))
+        .filter(link => link.textContent?.trim());
+    if (labelledLinks.length !== 1 || labelledLinks[0].textContent!.replace(/\s+/g, ' ').trim() !== text) return false;
+    try {
+        const url = new URL(labelledLinks[0].getAttribute('href')!, node.ownerDocument.baseURI);
+        return url.pathname.split('/').some(segment => PROFILE_PATH_SEGMENT.test(decodeURIComponent(segment)));
+    } catch {
+        return false;
+    }
+}
+
 // Shared purpose checks do not decide whether weak text has enough reading context.
 export interface ReadingPurposeDecision { policy: 'keep' | 'skip-self' | 'skip-subtree'; reason?: string; requiresReadingContext?: boolean; allowsProfileOverride?: boolean }
 
@@ -55,6 +76,7 @@ export function getReadingPurposeDecision(node: Element, context?: ScanContext, 
     const usage = getCachedProseEvidence(context, node);
     if (COMMENT_LABEL.test(usage.text) && !node.matches('h1, h2, h3, h4, h5, h6, [role="heading"]')) return { policy: 'skip-self', reason: 'reading-section-label' };
     if (METADATA_COPY.test(usage.text)) return { policy: 'skip-self', reason: 'reading-metadata-copy' };
+    if (isProfileLinkLabel(node)) return { policy: 'skip-subtree', reason: 'profile-link-label' };
     if (isRecommendationBlock(node)) return { policy: 'skip-subtree', reason: 'independent-recommendation' };
     const flowContext = context ?? createScanContext();
     const carrier = getReadingFlowCarrier(node, flowContext, budget);
@@ -84,7 +106,7 @@ export function getReadingPurposeDecision(node: Element, context?: ScanContext, 
             && current.querySelector('button, input, textarea, [role="button"]')) return { policy: 'skip-subtree', reason: 'reading-control-region' };
         if (AUXILIARY_MODULE.test(hint) && (dedicatedRegion || /\b(ad|ads|advertisement|advertising|billboard)\b/i.test(hint))) return { policy: 'skip-subtree', reason: 'auxiliary-reading-module' };
         const filter = getCachedContentFilterDecision(context, current, getContentFilterDecision);
-        if (filter === 'skip-self') {
+        if (filter === 'skip-self' && !isShareSkipOutsideBranch(current, node)) {
             const unit = getCachedContentUnitDecision(context, node, classifyContentUnit);
             if (unit.action !== 'allow' && !(contextualLabel && unit.requiresReadingContext)
                 && (current !== node || getCachedProseEvidence(context, node).strength !== 'strong')) return { policy: 'skip-self', reason: 'reading-purpose-filter', allowsProfileOverride: true };
@@ -144,14 +166,14 @@ function hasCompoundReadingBranches(region: Element, context: ScanContext, budge
         markScannedElement(context);
         const branch = unwrapReadingFlowBranch(child, context, budget);
         if (!branch) return undefined;
-        if (branch.matches(`${PROTECTED}, ${INTERFACE}`) || isEditable(branch)
+        if (branch.matches(`${PROTECTED}, ${INTERFACE}, ${SEPARATE_LAYER}`) || isEditable(branch)
             || !getCachedVisibility(context, branch, isElementVisible)) continue;
         if (branch.matches('main, article, section, aside, ul, ol')) { context.readingCompounds.set(region, true); return true; }
         let current = branch.firstElementChild;
         while (current) {
             if (!tryUseScanBudget(context, budget)) { context.stats.budgetDeferredReadingSubtrees++; return undefined; }
             markScannedElement(context);
-            const protectedBranch = current.matches(`${PROTECTED}, ${INTERFACE}`) || isEditable(current)
+            const protectedBranch = current.matches(`${PROTECTED}, ${INTERFACE}, ${SEPARATE_LAYER}`) || isEditable(current)
                 || !getCachedVisibility(context, current, isElementVisible);
             if (!protectedBranch && current.matches('p, blockquote, li')) { context.readingCompounds.set(region, true); return true; }
             if (!protectedBranch && current.firstElementChild) { current = current.firstElementChild; continue; }
@@ -176,7 +198,7 @@ export function getReadingProseEvidence(node: Element, context?: ScanContext, bu
         const source = getTranslatableTextWithProtectedInline(element, child => {
             if (!tryUseScanBudget(context, budget)) throw budgetStop;
             markScannedElement(context);
-            if (child.matches(`${PROTECTED}, ${INTERFACE}`) || isEditable(child)
+            if (child.matches(`${PROTECTED}, ${INTERFACE}, ${SEPARATE_LAYER}`) || isEditable(child)
                 || !getCachedVisibility(context, child, isElementVisible)) return true;
             if (isMetadataModule(child)) return true;
             return getCachedContentFilterDecision(context, child, getContentFilterDecision) !== 'keep'

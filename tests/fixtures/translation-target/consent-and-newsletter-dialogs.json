@@ -1,0 +1,21 @@
+{
+  "name": "Excludes cookie consent and newsletter dialogs by their own purpose evidence, not by the dialog container",
+  "url": "https://town-news.example/transit/on-demand-shuttles/",
+  "scope": "smart",
+  "html": "consent-and-newsletter-dialogs.html",
+  "include": [
+    "a-heading",
+    "a-p1",
+    "a-p2"
+  ],
+  "exclude": [
+    "d1-heading",
+    "d1-text",
+    "d1-accept",
+    "d1-reject",
+    "d1-manage",
+    "d2-heading",
+    "d2-text",
+    "d2-submit"
+  ]
+}

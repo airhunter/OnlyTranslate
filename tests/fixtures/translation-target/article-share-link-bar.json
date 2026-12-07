@@ -1,0 +1,9 @@
+{
+  "name": "Keeps share link bars out of article translation after share evidence became branch-scoped",
+  "url": "https://city-notes.example/gardens",
+  "scope": "smart",
+  "html": "article-share-link-bar.html",
+  "include": ["a-heading", "a-p1", "a-p2"],
+  "exclude": ["bar-label", "bar-facebook", "bar-x", "bar-linkedin", "declared-label", "declared-facebook"],
+  "textExcludes": ["Share this article", "Tell your friends"]
+}

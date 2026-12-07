@@ -364,7 +364,8 @@ describe('resolveAutoTranslateTarget behavior', () => {
     if (supplementalBudget === undefined) expect(targets).toContain(document.querySelector('#unlabelled-intro'))
     const text = targets.map(node => getTranslatableText(node)).join(' ')
     // Aside is a weak region signal; this sample contains readable prose and no
-    // control/promotion evidence. Other interface/protected samples remain excluded.
+    // control/promotion evidence. Other interface/protected samples remain excluded;
+    // the dialog here is closed, so it is excluded as invisible rather than as a container.
     if (supplementalBudget === undefined) expect(targets).toContain(document.querySelector('#aside-intro'))
     expect(text).not.toMatch(/Apply now|mailing list|must stay hidden|must stay untranslated/)
     for (const tag of ['nav', 'form', 'dialog']) expect(targets).not.toContain(document.querySelector(`#${tag}-intro`))
@@ -886,7 +887,6 @@ describe('resolveAutoTranslateTarget behavior', () => {
     '<span style="visibility:hidden">Private hidden message</span>',
     '<span role="menuitem">Private hidden message</span>',
     '<span class="sr-only">Private hidden message</span>',
-    '<span role="dialog">Private hidden message</span>',
     '<span role="complementary">Private hidden message</span>',
     '<span role="contentinfo">Private hidden message</span>',
     '<span role="NAVIGATION">Private hidden message</span>',
@@ -913,6 +913,16 @@ describe('resolveAutoTranslateTarget behavior', () => {
     const dynamicNodes = collectDynamicTranslationNodes(dynamic, result.contentRoot, 'smart', { siteCompatMode: 'smart', scanContext: createScanContext() })
     expect(dynamicNodes).not.toContain(dynamic.querySelector('#dynamic-unsafe-copy'))
     expect(dynamicNodes.map(node => getTranslatableTextWithProtectedInline(node).text).join(' ')).not.toContain('Private hidden message')
+  })
+
+  it('keeps a visible inline dialog as its own layer instead of merging it into the surrounding list text', () => {
+    document.body.innerHTML = `<main><article><h1>Interactive examples</h1>
+      <p>This article explains the behavior of selectors through detailed examples and ordinary reading content.</p>
+      <ul><li><div id="layered-copy">Sets the <code>value</code> parameter <span role="dialog" id="layer">Popover explanation text</span></div></li></ul>
+    </article></main>`
+    const nodes = resolveAutoTranslateTarget('smart').nodes
+    expect(nodes).not.toContain(document.querySelector('#layered-copy'))
+    expect(nodes.filter(node => node.textContent?.includes('Sets the')).map(node => node.textContent).join(' ')).not.toContain('Popover explanation text')
   })
 
   it('keeps ordinary inline SVG graphics in a list explanation without relaxing protected descendants', async () => {
@@ -3628,7 +3638,7 @@ describe('resolveAutoTranslateTarget behavior', () => {
       } finally { restoreOriginalContent(); vi.unstubAllGlobals() }
     })
 
-    it.each(['hidden', 'href', 'reparent', 'dialog'])('discards a pending title response when the target changes %s', async change => {
+    it.each(['hidden', 'href', 'reparent'])('discards a pending title response when the target changes %s', async change => {
       let finishTitle: ((value: string) => void) | undefined
       const target = mainTopic()
       try {
@@ -3640,7 +3650,6 @@ describe('resolveAutoTranslateTarget behavior', () => {
         await vi.waitFor(() => expect(finishTitle).toBeTypeOf('function'))
         if (change === 'hidden') target.hidden = true
         else if (change === 'href') target.setAttribute('href', '/t/foreign-topic/54321')
-        else if (change === 'dialog') document.getElementById('topic-title')!.setAttribute('role', 'dialog')
         else document.querySelector('.header-title')!.append(target)
         finishTitle!('不应插入的译文')
         await vi.waitFor(() => expect(target.hasAttribute(TRANSLATED_ATTR)).toBe(false), { timeout: 2000 })

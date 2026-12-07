@@ -59,7 +59,6 @@ const OBVIOUS_UI_SELECTOR = [
     'nav',
     'footer',
     'form',
-    'dialog',
     'button',
     '[role="navigation"]',
     '[role="toolbar"]',
@@ -366,7 +365,7 @@ export function hasEnoughProfileTargets(targets: Element[], context?: ScanContex
 
 function computeObviousUiSubtree(context: ScanContext | undefined, element: Element): boolean {
     if (element.matches(OBVIOUS_UI_SELECTOR)) return true;
-    if (composedClosest(element, 'nav, footer, form, dialog, [role="navigation"], [role="toolbar"], [role="menu"], [role="menubar"], [role="tablist"]')) return true;
+    if (composedClosest(element, 'nav, footer, form, [role="navigation"], [role="toolbar"], [role="menu"], [role="menubar"], [role="tablist"]')) return true;
     const protectedSelector = `.${BILINGUAL_CONTENT_CLASS}, [${TRANSLATED_ATTR}="true"], .notranslate, [translate="no"], [hidden], [aria-hidden="true"]`;
     if (composedClosest(element, withPageTranslateOverride(protectedSelector, element, context?.allowedPageTranslateRoot))) return true;
 
