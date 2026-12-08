@@ -1,5 +1,14 @@
 import { getYouTubeVideoId } from './youtubeEmbed'
 
+export function isYouTubeAsrTrack(url: string, pageUrl: string = window.location.href): boolean {
+    try {
+        const parsed = new URL(url, pageUrl)
+        return parsed.pathname.includes('/api/timedtext') && parsed.searchParams.get('kind') === 'asr'
+    } catch {
+        return false
+    }
+}
+
 export function buildSubtitleTrackKey(url: string, pageUrl: string = window.location.href): string {
     try {
         const parsed = new URL(url, pageUrl)

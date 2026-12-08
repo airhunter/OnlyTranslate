@@ -6,6 +6,8 @@ const mockConfig = vi.hoisted(() => ({ display: 1 }))
 vi.mock('@/entrypoints/utils/config', () => ({ config: mockConfig }))
 
 import { SubtitleOverlay } from '@/entrypoints/video/overlay'
+import { SubtitleTranslationScheduler, type SubtitleTranslationSchedulerOptions } from '@/entrypoints/video/scheduler'
+import { buildSubtitleSegments } from '@/entrypoints/video/segmenter'
 
 const makeSegment = (overrides: Partial<SubtitleSegment> = {}): SubtitleSegment => ({
   id: 'segment',
@@ -52,6 +54,55 @@ describe('video subtitle overlay', () => {
 
     expect(Array.from(container.children).map(child => child.textContent)).toEqual(['Original', '译文'])
     overlay.cleanup()
+  })
+
+  it('translates adjacent cues in one request and reveals each at its own start time', async () => {
+    const target = document.createElement('div')
+    const video = document.createElement('video')
+    target.appendChild(video)
+    document.body.appendChild(target)
+    const segments = buildSubtitleSegments([
+      { start: 0, end: 1, text: 'And the winner is' },
+      { start: 1.5, end: 2.5, text: 'Maya.' },
+    ], 'en', { preserveCueTiming: true })
+    const overlay = new SubtitleOverlay()
+    const translateBatch = vi.fn<SubtitleTranslationSchedulerOptions['translateBatch']>(async ({ entries }) => (
+      entries.map(({ id }, index) => ({ id, translatedText: ['获胜的是', '玛雅。'][index] }))
+    ))
+    const scheduler = new SubtitleTranslationScheduler({
+      video,
+      segments,
+      trackKey: 'track',
+      sessionId: 'session',
+      title: 'Video',
+      sourceLanguage: 'en',
+      targetLanguage: 'zh-Hans',
+      translateBatch,
+      onUpdate: () => overlay.setSegments([...segments]),
+    })
+
+    overlay.mount(video, target)
+    try {
+      scheduler.start()
+      const container = target.querySelector('#fr-subtitle-overlay')!
+      await vi.waitFor(() => expect(container.textContent).toBe('And the winner is获胜的是'))
+      expect(translateBatch).toHaveBeenCalledTimes(1)
+      expect(translateBatch.mock.calls[0][0].entries.map(({ role, text }) => [role, text])).toEqual([
+        ['target', 'And the winner is'],
+        ['target', 'Maya.'],
+      ])
+
+      video.currentTime = 1.25
+      vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](0)
+      expect(container.textContent).toBe('')
+
+      video.currentTime = 1.5
+      vi.mocked(requestAnimationFrame).mock.calls.at(-1)![0](0)
+      expect(container.textContent).toBe('Maya.玛雅。')
+    } finally {
+      scheduler.stop()
+      overlay.cleanup()
+    }
   })
 
   it('shows only translated text in translation-only mode', () => {

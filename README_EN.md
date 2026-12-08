@@ -152,6 +152,8 @@ If translation does not start, a page is only partially translated, or subtitles
 
 OnlyTranslate is based on [FluentRead](https://github.com/Bistutu/FluentRead). It keeps the core webpage translation experience while adding video subtitle translation, EPUB and PDF bilingual reading, Smart / Full page scope switching, and a more focused settings experience. Thanks to the original author and all contributors for their open-source work.
 
+OnlyTranslate drew inspiration from Montage Subtitle Translator for its subtitle timing improvements. Adjacent captions share context during translation and appear at their own timestamps during playback. Thanks to the MontageSubs community for sharing this approach. [MontageSubs/subtitle-translator](https://github.com/MontageSubs/subtitle-translator)
+
 The design and implementation of OnlyTranslate's EPUB reader drew inspiration from [taylorren/ai-reader](https://github.com/taylorren/ai-reader). Thanks to the project and its contributors for sharing their open-source ideas and work.
 
 PDF semantic layout analysis uses PaddleOCR's PP-DocLayout-M model and ONNX Runtime Web. The model is an optional, user-initiated download. See [THIRD_PARTY_NOTICES.md](./public/THIRD_PARTY_NOTICES.md) for its source, checksum, and licensing information.

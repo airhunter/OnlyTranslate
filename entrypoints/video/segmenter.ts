@@ -166,9 +166,20 @@ function separateEqualStartSegments(segments: SubtitleSegment[]): void {
     }
 }
 
+function createSegment(start: number, end: number, index: number, sourceText: string): SubtitleSegment {
+    return {
+        id: `${start.toFixed(3)}-${end.toFixed(3)}-${index}`,
+        start,
+        end,
+        sourceText,
+        status: 'pending',
+    }
+}
+
 export function buildSubtitleSegments(
     inputCues: SubtitleCue[],
     languageHint?: string,
+    { preserveCueTiming = false }: { preserveCueTiming?: boolean } = {},
 ): SubtitleSegment[] {
     const cues = inputCues
         .filter(cue => cue.text.trim() && Number.isFinite(cue.start) && Number.isFinite(cue.end) && cue.end > cue.start)
@@ -178,6 +189,11 @@ export function buildSubtitleSegments(
         .sort((a, b) => a.start - b.start || a.end - b.end)
 
     if (!cues.length) return []
+
+    // The overlay can show one cue at a time. Overlapping cues need the usual normalization.
+    if (preserveCueTiming && cues.every((cue, index) => index === 0 || cues[index - 1].end <= cue.start)) {
+        return cues.map((cue, index) => createSegment(cue.start, cue.end, index, cue.text))
+    }
 
     const groups: SubtitleCue[][] = []
     let regionGroups: SubtitleCue[][] = []
@@ -226,13 +242,7 @@ export function buildSubtitleSegments(
         const cjk = isCjkText(sample, languageHint)
         const start = group[0].start
         const end = Math.max(start + 0.001, Math.max(...group.map(cue => cue.end)))
-        return {
-            id: `${start.toFixed(3)}-${end.toFixed(3)}-${index}`,
-            start,
-            end,
-            sourceText: joinCueText(group, cjk),
-            status: 'pending' as const,
-        }
+        return createSegment(start, end, index, joinCueText(group, cjk))
     })
 
     separateEqualStartSegments(segments)

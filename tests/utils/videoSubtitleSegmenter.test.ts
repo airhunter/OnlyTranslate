@@ -28,6 +28,13 @@ describe('video subtitle segmenter', () => {
     expect(segments).toHaveLength(2)
   })
 
+  it('keeps the existing normalization for overlapping cues in timing mode', () => {
+    const cues = [cue(0, 1.5, 'First'), cue(1, 2, 'Second')]
+
+    expect(buildSubtitleSegments(cues, 'en', { preserveCueTiming: true }))
+      .toEqual(buildSubtitleSegments(cues, 'en'))
+  })
+
   it('flushes complete groups for dense ASR instead of repeatedly carrying one cue', () => {
     const cues = Array.from({ length: 10 }, (_, index) => cue(
       index * 0.5,

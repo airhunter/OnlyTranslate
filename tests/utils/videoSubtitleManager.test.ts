@@ -200,6 +200,7 @@ describe('video subtitle manager lifecycle', () => {
     capture('en')
     await vi.waitFor(() => expect(mocks.createCacheSession).toHaveBeenCalledTimes(1))
     expect(mocks.parseSubtitleData).toHaveBeenCalledTimes(1)
+    expect(mocks.buildSubtitleSegments).toHaveBeenCalledWith(expect.any(Array), 'en', { preserveCueTiming: true })
     expect(mocks.schedulers).toHaveLength(0)
     expect(quickButton.dataset.subtitleStatus).toBe('starting')
     expect(mocks.createCacheSession).toHaveBeenCalledWith(expect.objectContaining({
@@ -208,7 +209,7 @@ describe('video subtitle manager lifecycle', () => {
         trackKey: 'youtube|video|en|||',
         sourceLanguage: 'en',
         targetLanguage: 'zh-Hans',
-        segmenterVersion: 2,
+        segmenterVersion: '2-cue-timing',
         contextVersion: 'subtitle-neighborhood-v1',
         mode: 'structured',
         service: 'openai',
@@ -318,6 +319,38 @@ describe('video subtitle manager lifecycle', () => {
     expect(navigationHint.textContent).toBe('')
     nowSpy.mockRestore()
     timeoutSpy.mockRestore()
+  })
+
+  it.each([
+    ['a service without structured batches', 'youtube-json3', '', false],
+    ['a scrolling track', 'youtube-json3-scrolling', '', true],
+    ['a YouTube ASR track', 'youtube-json3', '&kind=asr', true],
+  ])('uses existing segmentation for %s', async (_description, format, trackParams, structured) => {
+    mocks.parseSubtitleData.mockReturnValueOnce({
+      cues: [{ start: 0, end: 1, text: 'Hello' }],
+      format,
+      sourceLanguage: 'en',
+    })
+    mocks.canUseStructuredSubtitleTranslation.mockReturnValue(structured)
+    vi.resetModules()
+    const { initVideoSubtitle } = await import('@/entrypoints/video/manager')
+    initVideoSubtitle()
+
+    const event = new MessageEvent('message', {
+      data: {
+        eventType: 'fr-subtitle-inject',
+        type: 'subtitle-captured',
+        url: `https://www.youtube.com/api/timedtext?v=video&lang=en&fmt=json3${trackParams}`,
+        data: '{"events":[]}',
+      },
+    })
+    Object.defineProperty(event, 'source', { value: window })
+    window.dispatchEvent(event)
+
+    await vi.waitFor(() => expect(mocks.createCacheSession).toHaveBeenCalledWith(expect.objectContaining({
+      identity: expect.objectContaining({ segmenterVersion: 2 }),
+    })))
+    expect(mocks.buildSubtitleSegments).toHaveBeenCalledWith(expect.any(Array), 'en', { preserveCueTiming: false })
   })
 
   it('loads Reddit captions into the shared scheduler and restores native captions when disabled', async () => {

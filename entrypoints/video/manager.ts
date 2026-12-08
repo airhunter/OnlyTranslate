@@ -7,7 +7,7 @@ import {
 } from './scheduler'
 import { SubtitleOverlay } from './overlay'
 import type { SubtitleSegment } from './types'
-import { buildSubtitleTrackKey, isSubtitleTrackForPage } from './track'
+import { buildSubtitleTrackKey, isSubtitleTrackForPage, isYouTubeAsrTrack } from './track'
 import {
     canUseStructuredSubtitleTranslation,
     SUBTITLE_TRANSLATION_PROMPT_VERSION,
@@ -62,6 +62,7 @@ let sessionGeneration = 0
 let subtitleEnabled = true
 let subtitleLoadStatus: SubtitleLoadStatus = 'idle'
 let currentSegments: SubtitleSegment[] = []
+let currentSegmenterVersion: SubtitleCacheIdentity['segmenterVersion'] = segmenterVersion
 let currentVideo: HTMLVideoElement | null = null
 let currentSourceLanguage: string | undefined
 let currentVideoTitle = ''
@@ -209,7 +210,10 @@ async function handleSubtitleData(
         return
     }
     const sourceLanguage = playerTrack?.language ?? parsed.sourceLanguage
-    const segments = buildSubtitleSegments(parsed.cues, sourceLanguage)
+    const preserveCueTiming = canUseStructuredSubtitleTranslation()
+        && parsed.format !== 'youtube-json3-scrolling'
+        && !isYouTubeAsrTrack(url)
+    const segments = buildSubtitleSegments(parsed.cues, sourceLanguage, { preserveCueTiming })
     if (!segments.length) {
         clearProcessingTrack(trackKey)
         setSubtitleLoadStatus('failed')
@@ -228,6 +232,7 @@ async function handleSubtitleData(
 
     currentVideo = video
     currentSegments = segments
+    currentSegmenterVersion = preserveCueTiming ? `${segmenterVersion}-cue-timing` : segmenterVersion
     currentSourceLanguage = sourceLanguage
     currentVideoTitle = getVideoTitle()
     activeTrackKey = trackKey
@@ -489,7 +494,7 @@ async function buildSubtitleCacheIdentity(
         title: currentVideoTitle,
         sourceLanguage,
         targetLanguage: resolveEffectiveSubtitleTarget(sourceLanguage),
-        segmenterVersion,
+        segmenterVersion: currentSegmenterVersion,
         contextVersion: SUBTITLE_CONTEXT_VERSION,
         promptVersion: SUBTITLE_TRANSLATION_PROMPT_VERSION,
         mode,
@@ -553,6 +558,7 @@ function beginNewSession() {
     processingTrackKey = ''
     activeTrackKey = ''
     currentSegments = []
+    currentSegmenterVersion = segmenterVersion
     currentVideo = null
     currentSourceLanguage = undefined
     currentVideoTitle = ''

@@ -152,6 +152,8 @@ corepack pnpm zip:all
 
 OnlyTranslate 基于 [FluentRead（流畅阅读）](https://github.com/Bistutu/FluentRead) 开发。在保留核心网页翻译能力的基础上，重点补充了视频字幕翻译、EPUB 与 PDF 双语阅读、识文 / 全页切换和更精简的设置体验。感谢原作者及所有贡献者的开源工作。
 
+OnlyTranslate 的视频字幕时间轴改进借鉴了 Montage Subtitle Translator 的思路。相邻字幕在翻译时共享上下文，在播放时按各自的时间显示。感谢蒙太奇字幕社区分享这套做法。 [MontageSubs/subtitle-translator](https://github.com/MontageSubs/subtitle-translator)
+
 OnlyTranslate 的 EPUB 阅读功能在设计与实现过程中参考了 [taylorren/ai-reader](https://github.com/taylorren/ai-reader)。感谢该项目及其贡献者分享的开源思路与实践。
 
 PDF 语义版面分析使用 PaddleOCR 的 PP-DocLayout-M 模型和 ONNX Runtime Web。模型为用户主动下载的可选资源，详细来源、校验值和授权信息见 [THIRD_PARTY_NOTICES.md](./public/THIRD_PARTY_NOTICES.md)。
