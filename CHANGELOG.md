@@ -1,5 +1,21 @@
 # Changelog
 
+# [1.17.0](https://github.com/airhunter/OnlyTranslate/compare/v1.16.1...v1.17.0) (2026-12-09)
+
+
+### Bug Fixes
+
+* **content:** 修复 chrisloy.dev 文章标题区译文与原文重叠 ([624f7bf](https://github.com/airhunter/OnlyTranslate/commit/624f7bf4f0caf1fcf1d882213c1a2cf5817263c2))
+* **content:** 忽略由标题文字生成的锚点 id，避免正文小标题被误判为界面 ([0b241cb](https://github.com/airhunter/OnlyTranslate/commit/0b241cb83fadb7978099c54b18162e98890c068e))
+* **content:** 推广按钮只影响所在分支，避免文章头部标题和导语被整块跳过 ([f151f5e](https://github.com/airhunter/OnlyTranslate/commit/f151f5eb2d9c1362c7988685cd7917274d5e45b4))
+* **content:** 识别弹窗中的帖子与评论，避免社交平台帖子提示无可翻译内容 ([75d70a2](https://github.com/airhunter/OnlyTranslate/commit/75d70a26370d1040151aec1d2a9061b69e8e1443))
+* **video:** 按原时间轴显示批译字幕 ([2e3aa15](https://github.com/airhunter/OnlyTranslate/commit/2e3aa157d00aa45ced5d5fc6f657c3fc60de66a3))
+
+
+### Features
+
+* **options:** 区分简繁中文并新增简繁互译开关 ([b8f41ca](https://github.com/airhunter/OnlyTranslate/commit/b8f41ca5aaff4d9d35075681b4bc1172ebad2629)), closes [#16](https://github.com/airhunter/OnlyTranslate/issues/16)
+
 ## [1.16.1](https://github.com/airhunter/OnlyTranslate/compare/v1.16.0...v1.16.1) (2026-11-30)
 
 

@@ -25,6 +25,47 @@ const releaseNoteFallbackLocale: ReleaseNoteLocale = 'zh-CN';
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.17.0',
+    notes: {
+      'zh-CN': {
+        title: '只译 1.17：简繁互译开关与字幕时间轴优化',
+        items: [
+          '新增「简繁互译」开关（默认关闭）：关闭时简繁中文视为同语种，目标为中文时自动跳过中文内容；开启后可在网页、划词、PDF 和视频字幕中互译简繁中文。',
+          '改进视频字幕批译显示方式：保留相邻字幕的上下文翻译质量，同时按各自原时间轴逐条显示，避免后续台词提前出现。',
+          '改进社交平台弹窗内帖子与评论的正文识别，避免提示无可翻译内容，并减少个人主页链接中的作者名误翻。',
+          '修复带订阅按钮的文章头部、特定锚点小标题漏译，以及部分博客标题区译文与原文重叠的问题。'
+        ]
+      },
+      'en-US': {
+        title: 'OnlyTranslate 1.17: Chinese Script Toggle and Subtitle Timing',
+        items: [
+          'Added the “Translate between Simplified and Traditional Chinese” setting (off by default): Chinese text is skipped when the target is Chinese, or translated between scripts across webpages, selection, PDFs, and video subtitles when enabled.',
+          'Improved batched video subtitle display to keep surrounding context during translation while showing each caption at its original timestamp instead of revealing upcoming lines early.',
+          'Improved content detection for posts and comments inside social-media dialogs so they no longer report no translatable text, and reduced unwanted translation of profile-link author names.',
+          'Fixed missed article headers near subscribe buttons, missed subheadings with anchor IDs, and overlapping translated titles on affected blog headers.'
+        ]
+      },
+      'zh-TW': {
+        title: '只譯 1.17：簡繁互譯開關與字幕時間軸最佳化',
+        items: [
+          '新增「簡繁互譯」開關（預設關閉）：關閉時簡繁中文視為同語種，目標為中文時自動略過中文內容；開啟後可在網頁、選取文字、PDF 與影片字幕中互譯簡繁中文。',
+          '改善影片字幕批次翻譯的顯示方式：保留相鄰字幕的上下文翻譯品質，同時依各自原時間軸逐條顯示，避免後續台詞提前出現。',
+          '改善社群平台彈窗內貼文與留言的正文辨識，避免提示找不到可翻譯內容，並減少個人主頁連結中的作者名誤譯。',
+          '修正帶有訂閱按鈕的文章標頭、特定錨點小標題漏譯，以及部分部落格標題區譯文與原文重疊的問題。'
+        ]
+      },
+      'ja-JP': {
+        title: 'OnlyTranslate 1.17：簡体字・繁体字設定と字幕タイミングの改善',
+        items: [
+          '「簡体字・繁体字の相互翻訳」設定（既定オフ）を追加しました。オフ時は中国語を同一言語としてスキップし、オンにするとウェブページ・選択翻訳・PDF・動画字幕で相互翻訳できます。',
+          '動画字幕の一括翻訳で前後の文脈を保ちつつ、各字幕を元のタイムスタンプどおりに表示し、次のせりふが早く出ないように改善しました。',
+          'SNS のダイアログ内にある投稿やコメントの本文検出を改善し、翻訳対象なしと表示される問題とプロフィールリンクの投稿者名の誤訳を減らしました。',
+          '購読ボタン付近の記事見出しやアンカー ID 付き小見出しの訳漏れ、一部ブログの見出しで訳文と原文が重なる問題を修正しました。'
+        ]
+      }
+    }
+  },
+  {
     version: '1.16.1',
     notes: {
       'zh-CN': {
