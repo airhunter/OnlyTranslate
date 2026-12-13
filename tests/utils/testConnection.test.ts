@@ -213,13 +213,32 @@ describe('testConnection result codes', () => {
     expect(updateSessionRules).not.toHaveBeenCalled()
   })
 
-  it('prepares Index-Translate compatibility before testing a keyless custom OpenAI service', async () => {
-    const updateSessionRules = vi.fn().mockResolvedValue(undefined)
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ choices: [{ message: { content: '你好' } }] }),
+  it.each(['microsoft', 'deepseek', 'deepL', 'claude'])('rejects an empty %s response even on HTTP 200', async service => {
+    const config = baseConfig()
+    config.token[service] = 'configured-token'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({}) }))
+    await expect(testConnection(service, config)).resolves.toEqual({
+      success: false, code: 'invalid-translation',
     })
-    vi.stubGlobal('fetch', fetchMock)
+  })
+
+  it.each(['hello', '   ', 'Hello, world!'])('rejects untranslated or blank test text %j', async text => {
+    const config = baseConfig()
+    config.token.deepseek = 'test-token'
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(text)))
+    await expect(testConnection('deepseek', config)).resolves.toEqual({
+      success: false, code: 'invalid-translation',
+    })
+  })
+
+  it('distinguishes a malformed response from a network error', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('<html>Unavailable</html>')))
+    await expect(testConnection('microsoft', baseConfig())).resolves.toEqual({
+      success: false, code: 'invalid-translation',
+    })
+  })
+
+  const indexConfig = (customModel = 'index-mt-9b', updateSessionRules = vi.fn().mockResolvedValue(undefined)) => {
     vi.stubGlobal('browser', {
       runtime: { getURL: () => 'chrome-extension://test-extension/' },
       declarativeNetRequest: { updateSessionRules },
@@ -228,13 +247,87 @@ describe('testConnection result codes', () => {
     config.customProviders.push({
       id: 'custom_index', name: 'Translation', protocol: 'openai',
       url: 'https://index-translate.bilibili.com/v1', token: '',
-      model: 'index-mt-9b', customModel: '',
+      model: '自定义模型', customModel,
     })
-    await expect(testConnection('custom_index', config)).resolves.toMatchObject({ success: true, translatedText: '你好' })
+    return config
+  }
+
+  const response = (content: unknown) => ({
+    ok: true, json: async () => ({ choices: [{ message: { content } }] }),
+  })
+
+  it('does not fall back to a different model for a blank Index-Translate selection', async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(testConnection('custom_index', indexConfig('  '))).resolves.toEqual({
+      success: false, code: 'missing-model',
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('checks actual single and batch prompts with keyless Index-Translate compatibility', async () => {
+    vi.resetModules()
+    const { testConnection } = await import('@/entrypoints/utils/testConnection')
+    const updateSessionRules = vi.fn().mockResolvedValue(undefined)
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response('苹果是红色的。'))
+      .mockResolvedValueOnce(response('["天空蔚蓝。","草地翠绿。"]'))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(testConnection('custom_index', indexConfig('index-mt-9b', updateSessionRules))).resolves.toMatchObject({
+      success: true, translatedText: '苹果是红色的。', batchVerified: true,
+    })
     expect(updateSessionRules.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[0])
-    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
-    expect(url).toBe('https://index-translate.bilibili.com/v1/chat/completions')
-    expect(init.headers).not.toHaveProperty('Authorization')
-    expect(JSON.parse(String(init.body)).model).toBe('index-mt-9b')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    for (const [url, init] of fetchMock.mock.calls) {
+      expect(url).toBe('https://index-translate.bilibili.com/v1/chat/completions')
+      expect(init.headers).not.toHaveProperty('Authorization')
+      expect(JSON.parse(init.body).model).toBe('index-mt-9b')
+      expect(init.signal).toBe(fetchMock.mock.calls[0][1].signal)
+    }
+    const [single, batch] = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body))
+    expect(single.messages[1].content).toContain('The apple is red.')
+    expect(batch.messages[1].content).toContain('"targetTexts"')
+    expect(batch.messages[1].content).toContain('The sky is blue.')
+    expect(batch.messages[1].content).toContain('The grass is green.')
+  })
+
+  it.each([null, '  ', '你好', 'The apple is red.', 'Der Apfel ist rot.'])('rejects an unusable single translation %j', async text => {
+    const fetchMock = vi.fn().mockResolvedValue(response(text))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(testConnection('custom_index', indexConfig('Index-Nailong-2B'))).resolves.toEqual({
+      success: false, code: 'invalid-translation',
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    '天空是蓝色的。草是绿色的。',
+    '["蓝天"]',
+    '["蓝天",""]',
+    '["绿草","蓝天"]',
+    '["蓝色","绿色"]',
+    '["The sky is blue.","The grass is green."]',
+    null,
+  ])('fails when only the single translation works and batch returns %j', async text => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response('這顆蘋果很紅。'))
+      .mockResolvedValueOnce(response(text))
+    vi.stubGlobal('fetch', fetchMock)
+    const config = indexConfig('Index-Translate-35B-A3B')
+    config.customProviders[0].protocol = undefined
+    await expect(testConnection('custom_index', config)).resolves.toEqual({
+      success: false, code: 'invalid-batch',
+    })
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).model).toBe('Index-Translate-35B-A3B')
+  })
+
+  it('preserves HTTP errors from the batch test', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(response('苹果是红色的。'))
+      .mockResolvedValueOnce({ ok: false, status: 429, statusText: 'Too Many Requests', text: async () => '' })
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(testConnection('custom_index', indexConfig())).resolves.toEqual({
+      success: false, code: 'request-failed', detail: '429 Too Many Requests',
+    })
   })
 })

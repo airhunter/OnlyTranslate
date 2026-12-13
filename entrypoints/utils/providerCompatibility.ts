@@ -20,6 +20,13 @@ export function isIndexTranslateEndpoint(value: string): boolean {
     }
 }
 
+export function isIndexTranslateRequest(
+    provider: Pick<CustomProvider, 'protocol'> | undefined,
+    url: string,
+): boolean {
+    return !!provider && getCustomProviderProtocol(provider) === 'openai' && isIndexTranslateEndpoint(url)
+}
+
 async function installCompatibilityRule(): Promise<void> {
     if (typeof browser === 'undefined' || !browser.declarativeNetRequest?.updateSessionRules) {
         throw new Error('Index-Translate request compatibility is unavailable in this browser')
@@ -55,7 +62,7 @@ export async function fetchWithCustomProviderCompatibility(
     url: string,
     init?: RequestInit,
 ): Promise<Response> {
-    if (provider && getCustomProviderProtocol(provider) === 'openai' && isIndexTranslateEndpoint(url)) {
+    if (isIndexTranslateRequest(provider, url)) {
         init?.signal?.throwIfAborted()
         compatibilityReady ??= installCompatibilityRule().catch(error => {
             compatibilityReady = undefined

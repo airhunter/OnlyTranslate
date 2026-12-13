@@ -10,6 +10,11 @@ export type PageTranslationStatus =
 
 type PageStatusWindow = Window & { __onlyTranslatePageStatus?: PageTranslationStatus };
 
+export function isExtensionContextInvalidatedError(error: unknown): boolean {
+    const message = error instanceof Error ? error.message : String(error ?? '');
+    return /extension context invalidated|receiving end does not exist/i.test(message);
+}
+
 export function readPageTranslationStatus(): PageTranslationStatus {
     return (window as PageStatusWindow).__onlyTranslatePageStatus ?? { phase: 'idle' };
 }

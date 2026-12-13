@@ -4,7 +4,7 @@ import { customModelString, models, services } from './option'
 import { t } from './i18n'
 import type { CustomProviderProtocol } from './model'
 import { resolveProviderEndpoint } from './providerEndpoint'
-import { fetchWithCustomProviderCompatibility } from './providerCompatibility'
+import { isIndexTranslateRequest } from './providerCompatibility'
 
 interface FetchModelOptions {
   token?: string
@@ -17,6 +17,9 @@ interface ModelListRequest {
   url: string
   headers: Record<string, string>
 }
+
+// 官方 /models 同时列出语音、配音和长文档模型。首项用于新配置的默认选择。
+export const indexTranslateModels = ['index-mt-9b', 'index-mt-2b', 'index-mt-35b'] as const
 
 const openAICompatibleModelProviders = new Set<string>([
   services.openai,
@@ -59,7 +62,12 @@ export async function fetchProviderModels(service: string, options: FetchModelOp
 
   const request = buildModelListRequest(service, options)
   const customProvider = service.startsWith('custom_') ? { protocol: options.protocol } : undefined
-  const response = await fetchWithCustomProviderCompatibility(customProvider, request.url, {
+  if (isIndexTranslateRequest(customProvider, request.url)) {
+    options.signal?.throwIfAborted()
+    return [...indexTranslateModels, customModelString]
+  }
+
+  const response = await fetch(request.url, {
     method: 'GET',
     headers: request.headers,
     signal: options.signal

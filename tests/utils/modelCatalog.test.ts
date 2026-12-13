@@ -29,23 +29,43 @@ describe('modelCatalog', () => {
     expect(updateSessionRules).not.toHaveBeenCalled()
   })
 
-  it('prepares Index-Translate compatibility before fetching a keyless custom model catalog', async () => {
-    const updateSessionRules = vi.fn().mockResolvedValue(undefined)
+  it.each([
+    ['https://index-translate.bilibili.com', undefined],
+    ['https://index-translate.bilibili.com/v1/', 'openai'],
+    ['https://index-translate.bilibili.com:443/v1/chat/completions?example=1', 'openai'],
+  ] as const)('offers only recommended translation models locally for %s', async (url, protocol) => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('browser', undefined)
+    await expect(fetchProviderModels('custom_index', { protocol, url })).resolves.toEqual([
+      'index-mt-9b', 'index-mt-2b', 'index-mt-35b', customModelString,
+    ])
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('respects cancellation for the local Index-Translate catalog', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    await expect(fetchProviderModels('custom_index', {
+      url: 'https://index-translate.bilibili.com/v1', signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' })
+  })
+
+  it.each([
+    'https://index-translate.bilibili.com.example/v1',
+    'https://index-translate.bilibili.com/proxy/v1',
+    'http://index-translate.bilibili.com/v1',
+  ])('keeps remote discovery for other endpoints such as %s', async url => {
     const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ data: [{ id: 'Index-Translate-35B-A3B' }] }),
+      ok: true, json: async () => ({ data: [{ id: 'Index-Translate-35B-A3B' }] }),
     })
     vi.stubGlobal('fetch', fetchMock)
-    vi.stubGlobal('browser', {
-      runtime: { getURL: () => 'chrome-extension://test-extension/' },
-      declarativeNetRequest: { updateSessionRules },
-    })
-    await expect(fetchProviderModels('custom_index', {
-      protocol: 'openai', url: 'https://index-translate.bilibili.com/v1',
-    })).resolves.toEqual(['Index-Translate-35B-A3B', customModelString])
-    expect(updateSessionRules.mock.invocationCallOrder[0]).toBeLessThan(fetchMock.mock.invocationCallOrder[0])
-    expect(fetchMock).toHaveBeenCalledWith('https://index-translate.bilibili.com/v1/models', expect.objectContaining({ headers: {} }))
+    await expect(fetchProviderModels('custom_index', { url })).resolves.toEqual([
+      'Index-Translate-35B-A3B', customModelString,
+    ])
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
+
   it('builds model list endpoint from OpenAI-compatible chat URL', () => {
     expect(buildModelsEndpoint('https://api.openai.com/v1/chat/completions')).toBe('https://api.openai.com/v1/models')
     expect(buildModelsEndpoint('https://openrouter.ai/api/v1/chat/completions')).toBe('https://openrouter.ai/api/v1/models')

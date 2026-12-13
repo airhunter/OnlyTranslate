@@ -363,7 +363,7 @@
 
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { canRestorePage, pageTranslationMessage, type PageTranslationStatus } from '@/entrypoints/utils/pageTranslationStatus'
+import { canRestorePage, isExtensionContextInvalidatedError, pageTranslationMessage, type PageTranslationStatus } from '@/entrypoints/utils/pageTranslationStatus'
 import { defaultOption, options, services, isServiceConfigured, supportsTranslationOnlyMode } from "../entrypoints/utils/option";
 import { useConfig } from '@/composables/useConfig'
 import { useReleaseNotes } from '@/composables/useReleaseNotes'
@@ -580,7 +580,11 @@ async function translateCurrentPage() {
     await checkTranslationStatus();
   } catch (error) {
     console.error('翻译失败:', error);
-    ElMessage.error(error instanceof Error ? error.message : t('popup.translateFailed'));
+    if (isExtensionContextInvalidatedError(error)) {
+      ElMessage.error(t('popup.pageUnavailable'));
+    } else {
+      ElMessage.error(error instanceof Error ? error.message : t('popup.translateFailed'));
+    }
   } finally {
     translating.value = false;
   }
@@ -602,7 +606,7 @@ async function restoreCurrentPage() {
     ElMessage.success(t('popup.restored'));
   } catch (error) {
     console.error('还原失败:', error);
-    ElMessage.error(t('popup.restoreFailed'));
+    ElMessage.error(t(isExtensionContextInvalidatedError(error) ? 'popup.pageUnavailable' : 'popup.restoreFailed'));
   } finally {
     translating.value = false;
   }

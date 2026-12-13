@@ -11,8 +11,15 @@ const mocks = vi.hoisted(() => ({
   extractEpubMetadata: vi.fn(),
   closeRepository: vi.fn(),
   createTab: vi.fn(),
+  queryTabs: vi.fn(),
+  sendMessage: vi.fn(),
+  showError: vi.fn(),
   openOptionsPage: vi.fn(),
   openOptionsPanel: vi.fn(),
+}));
+
+vi.mock('element-plus', () => ({
+  ElMessage: { error: mocks.showError, info: vi.fn(), success: vi.fn() },
 }));
 
 vi.mock('@/entrypoints/ebook/repository', () => ({
@@ -39,8 +46,8 @@ vi.mock('webextension-polyfill', () => ({
     },
     tabs: {
       create: mocks.createTab,
-      query: vi.fn(async () => []),
-      sendMessage: vi.fn(async () => ({ status: 'success' })),
+      query: mocks.queryTabs,
+      sendMessage: mocks.sendMessage,
     },
   },
 }));
@@ -95,6 +102,8 @@ describe('Popup ebook shelf', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.queryTabs.mockResolvedValue([]);
+    mocks.sendMessage.mockResolvedValue({ status: 'success' });
     config.value.service = 'microsoft';
     config.value.token = {};
     config.value.customProviders = [];
@@ -148,6 +157,22 @@ describe('Popup ebook shelf', () => {
       },
     });
   }
+
+  it.each([
+    ['Could not establish connection. Receiving end does not exist.', '请刷新网页后重试'],
+    ['Extension context invalidated.', '请刷新网页后重试'],
+    ['Other error', 'Other error'],
+  ])('reports page connection failures separately from other errors: %s', async (error, expected) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.queryTabs.mockResolvedValue([{ id: 12 }]);
+    mocks.sendMessage.mockRejectedValue(new Error(error));
+    wrapper = mountServicePopup();
+    await flushPromises();
+    expect(mocks.showError).not.toHaveBeenCalled();
+    await wrapper.get('.translate-page-btn').trigger('click');
+    await flushPromises();
+    expect(mocks.showError).toHaveBeenCalledWith(expect.stringContaining(expected));
+  });
 
   it('groups DeepSeek and Bailian together and excludes incomplete services', async () => {
     config.value.token = { deepseek: 'test-key', moonshot: 'test-key' };

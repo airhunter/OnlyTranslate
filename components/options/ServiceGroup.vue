@@ -165,6 +165,7 @@
                   <el-input
                     v-model="service.provider.url"
                     :placeholder="getProviderUrlPlaceholder(service.provider)"
+                    @change="handleEndpointChange(service.provider)"
                   />
                   <div
                     class="provider-endpoint-preview"
@@ -187,24 +188,24 @@
                   <div class="model-picker">
                     <el-select
                       data-testid="custom-provider-model-picker"
-                      v-model="service.provider.customModel"
+                      :model-value="resolveCustomProviderModel(service.provider)"
                       filterable
                       allow-create
                       default-first-option
                       :placeholder="t('options.service.modelNamePlaceholder')"
                       :loading="loadingModels[service.id]"
-                      @update:model-value="service.provider.model = customModelString"
+                      @update:model-value="setCustomProviderModel(service.provider, $event)"
                       @visible-change="handleModelPickerVisibility(service.id, $event)"
                     >
                       <el-option
-                        v-for="item in getCustomProviderModelOptions(service.id, service.provider)"
+                        v-for="item in service.isIndexTranslate ? indexTranslateModels : getCustomProviderModelOptions(service.id, service.provider)"
                         :key="item"
                         class="select-left"
                         :label="item"
                         :value="item"
                       />
                     </el-select>
-                    <el-tooltip :content="getRefreshModelsTip(service.id)" placement="top">
+                    <el-tooltip :content="service.isIndexTranslate ? t('options.service.refreshModels') : getRefreshModelsTip(service.id)" placement="top">
                       <el-button
                         data-testid="custom-provider-model-refresh"
                         :icon="Refresh"
@@ -216,7 +217,13 @@
                       />
                     </el-tooltip>
                   </div>
-                  <div v-if="modelFetchHints[service.id]" class="model-fetch-hint">{{ modelFetchHints[service.id] }}</div>
+                  <div v-if="service.isIndexTranslate" class="model-fetch-hint">
+                    {{ t('options.service.indexTranslateModels', { model: indexTranslateModels[0] }) }}
+                  </div>
+                  <div v-else-if="modelFetchHints[service.id]" class="model-fetch-hint">{{ modelFetchHints[service.id] }}</div>
+                  <div v-if="service.isIndexTranslate && isSpecializedIndexModel(service.provider)" class="model-retirement-hint">
+                    {{ t('options.service.indexTranslateSpecialized') }}
+                  </div>
                   <div
                     v-if="getCustomProviderRetirementRecommendation(service.provider)"
                     class="model-retirement-hint"
@@ -374,7 +381,8 @@ import { customModelString, defaultOption, options, services, servicesType, isSe
 import { urls } from '@/entrypoints/utils/constant'
 import { useConfig } from '@/composables/useConfig'
 import { testConnection, type ConnectionTestResult } from '@/entrypoints/utils/testConnection'
-import { canFetchProviderModels, fetchProviderModels, getStaticModelOptions } from '@/entrypoints/utils/modelCatalog'
+import { canFetchProviderModels, fetchProviderModels, getStaticModelOptions, indexTranslateModels } from '@/entrypoints/utils/modelCatalog'
+import { isIndexTranslateRequest } from '@/entrypoints/utils/providerCompatibility'
 import type { CustomProvider, CustomProviderProtocol } from '@/entrypoints/utils/model'
 import {
   customProviderProtocols,
@@ -447,6 +455,7 @@ const myServices = computed(() => {
       result.push({
         id: provider.id,
         isCustom: true,
+        isIndexTranslate: isIndexTranslateRequest(provider, resolveCustomProviderEndpoint(provider)),
         label: provider.name || t('options.service.unnamedProvider'),
         hint: provider.url || t('options.service.customProviderHint'),
         isConfigured: !!provider.url,
@@ -620,6 +629,14 @@ const addCustomProvider = () => {
 
 const setCustomProviderProtocol = (provider: CustomProvider, value: unknown) => {
   provider.protocol = value === 'anthropic' ? 'anthropic' : 'openai'
+  handleEndpointChange(provider)
+}
+const handleEndpointChange = (provider: CustomProvider) => {
+  delete state.modelOptions[provider.id]
+  delete modelFetchHints[provider.id]
+  if (isIndexTranslateRequest(provider, resolveCustomProviderEndpoint(provider)) && !resolveCustomProviderModel(provider)) {
+    setCustomProviderModel(provider, indexTranslateModels[0])
+  }
 }
 const getProviderEndpointPreview = (provider: CustomProvider) => resolveCustomProviderEndpoint(provider)
 const getProviderUrlPlaceholder = (provider: CustomProvider) => {
@@ -659,6 +676,12 @@ const getCustomProviderModelOptions = (service: string, provider: CustomProvider
 const resolveCustomProviderModel = (provider: CustomProvider) => provider.model === customModelString
   ? provider.customModel
   : provider.model
+const setCustomProviderModel = (provider: CustomProvider, model: string) => {
+  provider.model = customModelString
+  provider.customModel = model
+}
+const isSpecializedIndexModel = (provider: CustomProvider) =>
+  /^index-(echo|homura|nailong)-/i.test(resolveCustomProviderModel(provider)?.trim() || '')
 const getCustomProviderRetirementRecommendation = (provider: CustomProvider) => (
   getCustomProviderProtocol(provider) === 'anthropic'
     ? getRetiredClaudeModelRecommendation(resolveCustomProviderModel(provider))
@@ -709,6 +732,7 @@ const handleFetchModels = async (service: string, automatic = false) => {
   if (!canFetchModels(service)) return
 
   const provider = findCustomProvider(service)
+  const endpoint = resolveCustomProviderEndpoint(provider)
   loadingModels[service] = true
   modelFetchHints[service] = ''
 
@@ -719,11 +743,11 @@ const handleFetchModels = async (service: string, automatic = false) => {
       protocol: provider ? getCustomProviderProtocol(provider) : undefined,
     })
 
+    if (provider && endpoint !== resolveCustomProviderEndpoint(provider)) return
     state.modelOptions[service] = items
     const firstRemoteModel = items.find(item => item !== customModelString)
     if (provider) {
-      provider.model = customModelString
-      if (!provider.customModel) provider.customModel = firstRemoteModel || ''
+      if (!resolveCustomProviderModel(provider)) setCustomProviderModel(provider, firstRemoteModel || '')
     } else {
       const currentModel = config.value.model[service]
       if (
@@ -734,10 +758,13 @@ const handleFetchModels = async (service: string, automatic = false) => {
       }
     }
 
-    const remoteModelCount = items.filter((item) => item !== customModelString).length
-    modelFetchHints[service] = t('options.service.fetchedModels', { count: remoteModelCount })
+    if (!isIndexTranslateRequest(provider, endpoint)) {
+      const remoteModelCount = items.filter((item) => item !== customModelString).length
+      modelFetchHints[service] = t('options.service.fetchedModels', { count: remoteModelCount })
+    }
     if (!automatic) ElMessage.success(t('options.service.modelListUpdated'))
   } catch (error: any) {
+    if (provider && endpoint !== resolveCustomProviderEndpoint(provider)) return
     const message = error?.message || t('options.service.unknownError')
     modelFetchHints[service] = message
     if (!automatic) ElMessage.error(message)
@@ -777,9 +804,15 @@ const handleTestConnection = async (service: string) => {
 const formatConnectionTestResult = (result: ConnectionTestResult): string => {
   switch (result.code) {
     case 'success':
-      return result.translatedText
-        ? t('options.service.testResult.success', { text: result.translatedText })
-        : t('options.service.testResult.successWithoutText')
+      return result.batchVerified
+        ? t('options.service.testResult.batchVerified')
+        : t('options.service.testResult.success', { text: result.translatedText })
+    case 'missing-model':
+      return t('options.service.modelPlaceholder')
+    case 'invalid-translation':
+      return t('options.service.testResult.invalidTranslation')
+    case 'invalid-batch':
+      return t('options.service.testResult.invalidBatch')
     case 'unsupported':
       return t('options.service.testResult.unsupported')
     case 'missing-token':

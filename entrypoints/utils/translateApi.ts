@@ -73,10 +73,7 @@ export function isTranslationCancelledError(error: unknown): boolean {
     || (typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'TranslationCancelledError');
 }
 
-export function isExtensionContextInvalidatedError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error ?? '');
-  return /extension context invalidated|receiving end does not exist/i.test(message);
-}
+export { isExtensionContextInvalidatedError } from './pageTranslationStatus';
 
 async function sendRuntimeMessage(message: unknown): Promise<unknown> {
   const messageType = message && typeof message === 'object'

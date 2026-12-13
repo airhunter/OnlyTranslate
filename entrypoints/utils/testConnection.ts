@@ -1,6 +1,8 @@
 import { services, servicesType } from "./option";
 import { urls } from "./constant";
-import { fetchWithCustomProviderCompatibility } from './providerCompatibility';
+import { fetchWithCustomProviderCompatibility, isIndexTranslateRequest } from './providerCompatibility';
+import { parseBatchTranslationContent } from '../service/batch';
+import { renderBatchTranslationPrompt, renderTranslationPrompt, type RenderedTranslationPrompt } from './translationPrompt';
 import type { CustomProvider, CustomProviderProtocol } from "./model";
 import {
   getCustomProviderProtocol,
@@ -20,17 +22,34 @@ export type ConnectionTestCode =
   | "unsupported"
   | "missing-token"
   | "missing-url"
+  | "missing-model"
+  | "invalid-translation"
+  | "invalid-batch"
   | "auth-failed"
   | "not-found"
   | "request-failed"
   | "timeout"
   | "network-error";
 
-export interface ConnectionTestResult {
-  success: boolean;
-  code: ConnectionTestCode;
-  translatedText?: string;
-  detail?: string;
+export type ConnectionTestResult =
+  | { success: true; code: "success"; translatedText: string; batchVerified?: boolean }
+  | { success: false; code: Exclude<ConnectionTestCode, "success">; detail?: string };
+
+function translationResult(text: string): ConnectionTestResult {
+  const translatedText = text.trim();
+  // 所有连接测试都指定译为中文，空内容和原样返回的英文都不能通过。
+  return /\p{Script=Han}/u.test(translatedText)
+    ? { success: true, code: "success", translatedText }
+    : { success: false, code: "invalid-translation" };
+}
+
+async function readTestResponse(response: Response): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
 }
 
 function getErrorMessage(error: unknown): string {
@@ -103,13 +122,13 @@ async function testMicrosoft(signal: AbortSignal): Promise<ConnectionTestResult>
       };
     }
 
-    const result = await translateResp.json() as unknown;
+    const result = await readTestResponse(translateResp);
     const firstItem = Array.isArray(result) ? asRecord(result[0]) : null;
     const translations = firstItem?.translations;
     const firstTranslation = Array.isArray(translations) ? asRecord(translations[0]) : null;
     const translatedText = typeof firstTranslation?.text === "string" ? firstTranslation.text : "";
 
-    return { success: true, code: "success", translatedText };
+    return translationResult(translatedText);
   } catch (error: unknown) {
     if (isAbortError(error)) {
       return { success: false, code: "timeout" };
@@ -172,6 +191,54 @@ async function testAI(
       headers["X-Title"] = "OnlyTranslate";
     }
 
+    const request = async (body: object): Promise<ConnectionTestResult> => {
+      const resp = await fetchWithCustomProviderCompatibility(customProvider, url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal,
+      });
+
+      if (!resp.ok) {
+        const errorBody = await resp.text();
+
+        if (resp.status === 401) {
+          return { success: false, code: "auth-failed" };
+        }
+        if (resp.status === 404) {
+          return { success: false, code: "not-found" };
+        }
+
+        return {
+          success: false,
+          code: "request-failed",
+          detail: `${resp.status} ${resp.statusText} ${errorBody}`.trim(),
+        };
+      }
+
+      const result = asRecord(await readTestResponse(resp));
+      let translatedText = "";
+      if (protocol === "anthropic") {
+        const content = result?.content;
+        const textBlock = Array.isArray(content)
+          ? content.map(asRecord).find(block => typeof block?.text === "string")
+          : null;
+        translatedText = typeof textBlock?.text === "string" ? textBlock.text : "";
+      } else {
+        const choices = result?.choices;
+        const firstChoice = Array.isArray(choices) ? asRecord(choices[0]) : null;
+        const message = asRecord(firstChoice?.message);
+        translatedText = typeof message?.content === "string" ? message.content : "";
+      }
+
+      return translationResult(translatedText);
+    };
+
+    if (isIndexTranslateRequest(customProvider, url)) {
+      if (!currentModel?.trim()) return { success: false, code: "missing-model" };
+      return await testIndexTranslate(currentModel, request);
+    }
+
     const systemPrompt = "你是一个专业的翻译器。请将用户的输入翻译为中文，且只能输出翻译结果，禁止输出任何拼音、解释或额外的英文字符。";
     const body = protocol === "anthropic"
       ? {
@@ -189,52 +256,49 @@ async function testAI(
           max_tokens: 100,
         };
 
-    const resp = await fetchWithCustomProviderCompatibility(customProvider, url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal,
-    });
-
-    if (!resp.ok) {
-      const errorBody = await resp.text();
-      
-      if (resp.status === 401) {
-        return { success: false, code: "auth-failed" };
-      }
-      if (resp.status === 404) {
-        return { success: false, code: "not-found" };
-      }
-      
-      return {
-        success: false,
-        code: "request-failed",
-        detail: `${resp.status} ${resp.statusText} ${errorBody}`.trim(),
-      };
-    }
-
-    const result = asRecord(await resp.json() as unknown);
-    let translatedText = "";
-    if (protocol === "anthropic") {
-      const content = result?.content;
-      const textBlock = Array.isArray(content)
-        ? content.map(asRecord).find(block => typeof block?.text === "string")
-        : null;
-      translatedText = typeof textBlock?.text === "string" ? textBlock.text : "";
-    } else {
-      const choices = result?.choices;
-      const firstChoice = Array.isArray(choices) ? asRecord(choices[0]) : null;
-      const message = asRecord(firstChoice?.message);
-      translatedText = typeof message?.content === "string" ? message.content : "";
-    }
-
-    return { success: true, code: "success", translatedText };
+    return await request(body);
   } catch (error: unknown) {
     if (isAbortError(error)) {
       return { success: false, code: "timeout" };
     }
     return { success: false, code: "network-error", detail: getErrorMessage(error) };
   }
+}
+
+// 用网页翻译的默认提示词检测语言和批量格式，避免只会回复「你好」的模型通过测试。
+async function testIndexTranslate(
+  model: string,
+  request: (body: object) => Promise<ConnectionTestResult>
+): Promise<ConnectionTestResult> {
+  const translate = (prompt: RenderedTranslationPrompt, temperature: number) => request({
+    model,
+    temperature,
+    messages: [
+      { role: "system", content: prompt.system },
+      { role: "user", content: prompt.user },
+    ],
+  });
+  const context = { scene: "webpage", title: "Colors" } as const;
+  const single = await translate(renderTranslationPrompt("The apple is red.", "zh-Hans", context), 1);
+  if (!single.success) return single;
+  const text = single.translatedText;
+  if (!/苹果|蘋果/.test(text) || !/[红紅]/.test(text)) {
+    return { success: false, code: "invalid-translation" };
+  }
+
+  const origins = ["The sky is blue.", "The grass is green."];
+  const batch = await translate(renderBatchTranslationPrompt(origins, "zh-Hans", context), 0.3);
+  const invalidBatch = { success: false, code: "invalid-batch" } as const;
+  if (!batch.success) return batch.code === "invalid-translation" ? invalidBatch : batch;
+  try {
+    const [sky, grass] = parseBatchTranslationContent(batch.translatedText, origins.length);
+    if (!sky.includes("天") || !/[蓝藍]/.test(sky) || !grass.includes("草") || !/[绿綠]/.test(grass)) {
+      return invalidBatch;
+    }
+  } catch {
+    return invalidBatch;
+  }
+  return { ...single, batchVerified: true };
 }
 
 async function testDeepL(
@@ -276,12 +340,12 @@ async function testDeepL(
       };
     }
 
-    const result = asRecord(await resp.json() as unknown);
+    const result = asRecord(await readTestResponse(resp));
     const translations = result?.translations;
     const firstTranslation = Array.isArray(translations) ? asRecord(translations[0]) : null;
     const translatedText = typeof firstTranslation?.text === "string" ? firstTranslation.text : "";
 
-    return { success: true, code: "success", translatedText };
+    return translationResult(translatedText);
   } catch (error: unknown) {
     if (isAbortError(error)) {
       return { success: false, code: "timeout" };

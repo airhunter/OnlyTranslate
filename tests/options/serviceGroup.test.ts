@@ -31,7 +31,9 @@ const mocks = vi.hoisted(() => ({
   },
   success: vi.fn(),
   warning: vi.fn(),
+  error: vi.fn(),
   fetchModels: vi.fn(),
+  testConnection: vi.fn(),
 }))
 
 vi.mock('@/composables/useConfig', () => ({
@@ -42,8 +44,12 @@ vi.mock('element-plus', () => ({
   ElMessage: {
     success: mocks.success,
     warning: mocks.warning,
-    error: vi.fn(),
+    error: mocks.error,
   }
+}))
+
+vi.mock('@/entrypoints/utils/testConnection', () => ({
+  testConnection: mocks.testConnection,
 }))
 
 vi.mock('@/entrypoints/utils/modelCatalog', async (importOriginal) => {
@@ -102,7 +108,9 @@ describe('ServiceGroup', () => {
     mocks.config.value.thinking = {}
     mocks.success.mockReset()
     mocks.warning.mockReset()
+    mocks.error.mockReset()
     mocks.fetchModels.mockReset()
+    mocks.testConnection.mockReset()
   })
 
   it('does not make a newly added custom service current', async () => {
@@ -190,6 +198,58 @@ describe('ServiceGroup', () => {
       protocol: 'openai',
     })
     expect(mocks.config.value.customProviders[0].customModel).toBe('manual-model')
+    expect(mocks.success).not.toHaveBeenCalled()
+  })
+
+  it('suggests three Index-Translate models locally and keeps a manually typed selection on refresh', async () => {
+    const provider = {
+      id: 'custom_index', name: 'Bili', url: 'https://index-translate.bilibili.com/v1',
+      token: '', model: '自定义模型', customModel: '',
+    }
+    mocks.config.value.customProviders = [provider]
+    const models = ['index-mt-9b', 'index-mt-2b', 'index-mt-35b']
+    mocks.fetchModels.mockResolvedValue([...models, '自定义模型'])
+    const wrapper = mountGroup()
+    const picker = getModelPicker(wrapper, 'custom-provider-model-picker')
+    picker.vm.$emit('visible-change', true)
+    await flushPromises()
+    expect(provider.customModel).toBe('index-mt-9b')
+    expect(wrapper.text()).toContain('推荐 index-mt-9b')
+    expect(wrapper.text()).not.toContain('已从厂商接口获取')
+    expect(picker.findAll('el-option-stub').map(item => item.attributes('value'))).toEqual(models)
+
+    picker.vm.$emit('update:model-value', 'my-manual-model')
+    await wrapper.get('[data-testid="custom-provider-model-refresh"]').trigger('click')
+    await flushPromises()
+    expect(provider.customModel).toBe('my-manual-model')
+  })
+
+  it('warns about specialized Index models without changing saved names', async () => {
+    const provider = {
+      id: 'custom_index', name: 'Bili', url: 'https://index-translate.bilibili.com/v1/chat/completions',
+      token: '', model: 'Index-Homura-2B', customModel: '',
+    }
+    mocks.config.value.customProviders = [provider]
+    mocks.fetchModels.mockResolvedValue(['index-mt-9b', '自定义模型'])
+    const wrapper = mountGroup()
+    await wrapper.get('[data-testid="custom-provider-model-refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('当前为专用模型')
+    expect(provider.model).toBe('Index-Homura-2B')
+    expect(provider.customModel).toBe('')
+  })
+
+  it('shows a specific error when a successful single translation is followed by a failed batch', async () => {
+    mocks.config.value.customProviders = [{
+      id: 'custom_index', name: 'Bili', url: 'https://index-translate.bilibili.com/v1',
+      token: '', model: '自定义模型', customModel: 'index-mt-9b',
+    }]
+    mocks.testConnection.mockResolvedValue({ success: false, code: 'invalid-batch' })
+    const wrapper = mountGroup()
+    const button = wrapper.findAll('button').find(item => item.text() === '测试连接')
+    await button!.trigger('click')
+    await flushPromises()
+    expect(mocks.error).toHaveBeenCalledWith(expect.stringContaining('单句翻译通过，但批量译文'))
     expect(mocks.success).not.toHaveBeenCalled()
   })
 
