@@ -166,6 +166,32 @@
             </div>
           </div>
         </div>
+
+        <div class="setting-row" :class="{ 'setting-row--expanded': config.videoSubtitleHotkey === 'custom' || videoHotkeyConflict }">
+          <span class="setting-label">
+            {{ t('options.interaction.videoSubtitleHotkey') }}
+            <el-tooltip effect="dark" :content="t('options.interaction.videoSubtitleHotkeyTip')" placement="top-start" :show-after="500">
+              <el-icon class="info-icon"><InfoFilled /></el-icon>
+            </el-tooltip>
+          </span>
+          <div class="setting-control" :class="{ 'setting-control--full': config.videoSubtitleHotkey === 'custom' || videoHotkeyConflict }">
+            <div class="hotkey-config">
+              <el-select v-model="config.videoSubtitleHotkey" :placeholder="t('options.interaction.hotkeyPlaceholder')" size="small" style="width: 100%" @change="handleVideoHotkeyChange">
+                <el-option v-for="item in options.videoSubtitleHotkeys" :key="item.value" :label="optionLabel(item)" :value="item.value" />
+              </el-select>
+              <div v-if="config.videoSubtitleHotkey === 'custom'" class="custom-hotkey-display">
+                <span class="hotkey-text" v-if="config.customVideoSubtitleHotkey">{{ getCustomVideoHotkeyDisplayName() }}</span>
+                <span class="hotkey-text placeholder-text" v-else>{{ t('options.interaction.setCustomHotkey') }}</span>
+                <el-button size="small" type="text" @click="showCustomVideoHotkeyDialog = true" class="edit-button">
+                  <el-icon><Edit /></el-icon>
+                </el-button>
+              </div>
+              <p v-if="videoHotkeyConflict" class="hotkey-conflict" role="alert">
+                {{ t('options.interaction.videoSubtitleHotkeyConflict', { name: videoHotkeyConflict }) }}
+              </p>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -203,6 +229,12 @@
       @confirm="handleCustomHotkeyConfirm"
       @cancel="handleCustomHotkeyCancel"
     />
+    <CustomHotkeyInput
+      v-model="showCustomVideoHotkeyDialog"
+      :current-value="config.customVideoSubtitleHotkey || ''"
+      @confirm="handleCustomVideoHotkeyConfirm"
+      @cancel="handleCustomVideoHotkeyCancel"
+    />
   </div>
 </template>
 
@@ -212,7 +244,7 @@ import { options } from '@/entrypoints/utils/option'
 import { useConfig } from '@/composables/useConfig'
 import { defineAsyncComponent } from 'vue'
 import { ElMessage } from 'element-plus'
-import { parseHotkey } from '@/entrypoints/utils/hotkey'
+import { isSameHotkey, parseHotkey, resolveHotkey } from '@/entrypoints/utils/hotkey'
 import browser from 'webextension-polyfill'
 import { InfoFilled, Edit } from '@element-plus/icons-vue'
 import { useI18n } from 'vue-i18n'
@@ -269,6 +301,7 @@ const floatingBallEnabled = computed({
 // Custom hotkey dialogs
 const showCustomHotkeyDialog = ref(false)
 const showCustomMouseHotkeyDialog = ref(false)
+const showCustomVideoHotkeyDialog = ref(false)
 
 // Mouse hotkey handlers
 const handleMouseHotkeyChange = (value: string) => {
@@ -316,6 +349,38 @@ const getCustomHotkeyDisplayName = () => {
   if (config.value.customFloatingBallHotkey === 'none') return t('options.interaction.disabledText')
   const parsed = parseHotkey(config.value.customFloatingBallHotkey)
   return parsed.isValid ? parsed.displayName : config.value.customFloatingBallHotkey
+}
+
+// Video subtitle hotkey handlers
+const videoHotkeyConflict = computed(() => {
+  const { hotkey, customHotkey, floatingBallHotkey, customFloatingBallHotkey, videoSubtitleHotkey, customVideoSubtitleHotkey } = config.value
+  const current = resolveHotkey(videoSubtitleHotkey, customVideoSubtitleHotkey)
+  if (isSameHotkey(current, resolveHotkey(floatingBallHotkey, customFloatingBallHotkey))) return t('options.interaction.scopeToggle')
+  if (isSameHotkey(current, resolveHotkey(hotkey, customHotkey))) return t('options.interaction.hoverTranslate')
+  return ''
+})
+
+const handleVideoHotkeyChange = (value: string) => {
+  if (value === 'custom' && !config.value.customVideoSubtitleHotkey) {
+    setTimeout(() => { showCustomVideoHotkeyDialog.value = true }, 100)
+  }
+}
+
+const handleCustomVideoHotkeyConfirm = (hotkey: string) => {
+  config.value.customVideoSubtitleHotkey = hotkey
+  config.value.videoSubtitleHotkey = 'custom'
+  ElMessage({ message: hotkey === 'none' ? t('options.interaction.hotkeyDisabled') : t('options.interaction.hotkeySet', { hotkey: getCustomVideoHotkeyDisplayName() }), type: 'success', duration: 2000 })
+}
+
+const handleCustomVideoHotkeyCancel = () => {
+  if (!config.value.customVideoSubtitleHotkey) { config.value.videoSubtitleHotkey = 'Alt+V' }
+}
+
+const getCustomVideoHotkeyDisplayName = () => {
+  if (!config.value.customVideoSubtitleHotkey) return ''
+  if (config.value.customVideoSubtitleHotkey === 'none') return t('options.interaction.disabledText')
+  const parsed = parseHotkey(config.value.customVideoSubtitleHotkey)
+  return parsed.isValid ? parsed.displayName : config.value.customVideoSubtitleHotkey
 }
 </script>
 
@@ -509,6 +574,13 @@ const getCustomHotkeyDisplayName = () => {
   font-style: italic;
   font-family: inherit !important;
   font-weight: normal !important;
+}
+
+.hotkey-conflict {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-color-warning);
 }
 
 /* ===== Select divider ===== */

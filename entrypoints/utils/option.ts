@@ -242,6 +242,15 @@ export const options = {
         {value: 22, label: "柔和", labelKey: "option.styles.dimmed", class: "fluent-display-dimmed", group: "transparent"},
         {value: 23, label: "透明模式", labelKey: "option.styles.transparentMode", class: "fluent-display-transparent-mode", group: "transparent"},
     ],
+    videoSubtitleHotkeys: [
+        {value: "none", label: "无", labelKey: "option.hotkeys.none"},
+        {value: "Alt+V", label: "Alt+V / Option+V"},
+        {value: "Alt+C", label: "Alt+C / Option+C"},
+        {value: "Alt+S", label: "Alt+S / Option+S"},
+        {value: "F8", label: "F8"},
+        {value: "F9", label: "F9"},
+        {value: "custom", label: "自定义快捷键", labelKey: "option.hotkeys.custom"},
+    ],
     floatingBallHotkeys: [
         {value: "none", label: "无", labelKey: "option.hotkeys.none"},
         {value: "Alt+T", label: "Alt+T / Option+T"},
@@ -308,6 +317,7 @@ export const defaultOption = {
     count: 0,
     useCache: true,
     floatingBallHotkey: "Alt+T",
+    videoSubtitleHotkey: "Alt+V",
     uiLocale: "auto",
     bidirectionalTranslation: false,
     bidirectionalTarget: "en",

@@ -33,6 +33,7 @@ import {
 } from '@/entrypoints/utils/providerEndpoint'
 import { resolveConfiguredTranslationModel } from '@/entrypoints/utils/modelSelection'
 import { isVideoFastModeEffective } from './fastMode'
+import { getVideoSubtitleHotkeyLabel, setupVideoSubtitleHotkey } from './hotkey'
 import { isXVideoSubtitleHost, type XSubtitleResult } from './xSubtitle'
 import { getYouTubeVideoId, isOnlyTranslateYouTubeEmbed } from './youtubeEmbed'
 import { isRedditVideoSubtitleHost } from './redditSubtitle'
@@ -56,6 +57,9 @@ const overlay = new SubtitleOverlay()
 let scheduler: SubtitleTranslationScheduler | null = null
 let listenerAttached = false
 let navigationWatchAttached = false
+let hotkeyAttached = false
+// 通用 VTT 站点只在播放器加载字幕时捕获一次，重新开启字幕时需要重放。
+let lastCapturedSubtitle: { url: string; data: string } | null = null
 let processingTrackKey = ''
 let activeTrackKey = ''
 let sessionGeneration = 0
@@ -81,6 +85,10 @@ let activeInlinePlayer: { video: HTMLVideoElement; button: HTMLButtonElement; co
 
 export function initVideoSubtitle() {
     if (!config.enableVideoSubtitle) return
+    if (!hotkeyAttached) {
+        hotkeyAttached = true
+        setupVideoSubtitleHotkey({ config, toggle: toggleSubtitleByHotkey })
+    }
     if (isInlineVideoHost()) {
         if (!inlinePlayerWatchAttached) {
             inlinePlayerWatchAttached = true
@@ -158,7 +166,9 @@ function attachMessageListener() {
             return
         }
         if (message.type !== 'subtitle-captured') return
-        if (!subtitleEnabled || !message.url || !message.data) return
+        if (!message.url || !message.data) return
+        if (!isYouTubeHost()) lastCapturedSubtitle = { url: String(message.url), data: String(message.data) }
+        if (!subtitleEnabled) return
         void handleSubtitleData(String(message.url), String(message.data))
     })
 }
@@ -617,7 +627,8 @@ function resumeCurrentSession() {
 
 function requestCurrentVideoSubtitle() {
     if (activeInlinePlayer) void requestInlineVideoSubtitle(activeInlinePlayer)
-    else requestYouTubeSubtitle()
+    else if (isYouTubeHost()) requestYouTubeSubtitle()
+    else if (lastCapturedSubtitle) void handleSubtitleData(lastCapturedSubtitle.url, lastCapturedSubtitle.data)
 }
 
 async function requestInlineVideoSubtitle(player: NonNullable<typeof activeInlinePlayer>) {
@@ -678,12 +689,8 @@ function mountInlineVideoButton(video: HTMLVideoElement) {
     unmountInlineVideoButton(video)
     const button = createQuickButton(() => {
         checkActiveInlinePlayer()
-        if (activeInlinePlayer?.video === video) {
-            if (subtitleEnabled && subtitleLoadStatus === 'failed') resumeCurrentSession()
-            else toggleCurrentSession()
-            return
-        }
-        activateInlinePlayer(video)
+        if (activeInlinePlayer?.video === video) toggleActiveInlinePlayer()
+        else activateInlinePlayer(video)
     })
     button.dataset.onlyTranslateVideo = ''
     button.style.cssText += ';position:absolute;top:8px;right:8px;height:30px;background:rgba(0,0,0,.78);border-radius:6px;z-index:2;pointer-events:auto'
@@ -704,6 +711,26 @@ function unmountInlineVideoButton(video: HTMLVideoElement) {
     player?.button.remove()
     if (parent?.hasAttribute('data-onlytranslate-reddit-ui')) parent.remove()
     inlineVideoPlayers.delete(video)
+}
+
+function toggleActiveInlinePlayer() {
+    if (subtitleEnabled && subtitleLoadStatus === 'failed') resumeCurrentSession()
+    else toggleCurrentSession()
+}
+
+export function toggleSubtitleByHotkey(): boolean {
+    if (isInlineVideoHost()) {
+        checkActiveInlinePlayer()
+        if (activeInlinePlayer) {
+            toggleActiveInlinePlayer()
+            return true
+        }
+        syncInlineVideoPlayers()
+        return Boolean(activeInlinePlayer)
+    }
+    if (!findVideo()) return false
+    toggleCurrentSession()
+    return true
 }
 
 function toggleCurrentSession() {
@@ -769,7 +796,8 @@ function updateQuickButton() {
 function renderQuickButton(button: HTMLButtonElement, visibleStatus: VisibleSubtitleStatus, pressed: boolean) {
     const statusText = getQuickButtonStatusText(visibleStatus)
     button.dataset.subtitleStatus = visibleStatus
-    button.title = `${statusText}${getFastModeTitleSuffix(visibleStatus)}`
+    const hotkey = getVideoSubtitleHotkeyLabel(config)
+    button.title = `${statusText}${getFastModeTitleSuffix(visibleStatus)}${hotkey ? ` (${hotkey})` : ''}`
     button.setAttribute('aria-label', button.title)
     button.setAttribute('aria-pressed', String(pressed))
     button.replaceChildren(buildBtnSvg(getQuickButtonColor(visibleStatus)), buildStatusDot(visibleStatus))
@@ -1057,6 +1085,7 @@ function watchNavigation() {
         const currentUrl = window.location.href
         if (currentUrl === lastUrl) return
         lastUrl = currentUrl
+        lastCapturedSubtitle = null
         beginNewSession()
         document.getElementById(QUICK_BTN_ID)?.remove()
         subtitleEnabled = true

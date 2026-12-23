@@ -62,6 +62,8 @@ export class Config {
     floatingBallOffsetY: number | null; // 悬浮球距离页面顶部的位置，未拖动时为 null
     floatingBallHotkey: string; // 悬浮球快捷键
     customFloatingBallHotkey: string; // 自定义悬浮球快捷键
+    videoSubtitleHotkey: string; // 视频字幕翻译快捷键
+    customVideoSubtitleHotkey: string; // 自定义视频字幕翻译快捷键
     customHotkey: string; // 自定义鼠标悬浮快捷键
     disableSelectionTranslator: boolean; // 是否禁用划词翻译
     deeplx: string; // DeepLX 服务地址
@@ -120,6 +122,8 @@ export class Config {
         this.floatingBallOffsetY = null; // 默认使用右下角位置
         this.floatingBallHotkey = 'Alt+T'; // 默认快捷键为 Alt+T
         this.customFloatingBallHotkey = ''; // 自定义快捷键为空
+        this.videoSubtitleHotkey = defaultOption.videoSubtitleHotkey; // 默认快捷键为 Alt+V
+        this.customVideoSubtitleHotkey = ''; // 自定义快捷键为空
         this.customHotkey = ''; // 自定义鼠标悬浮快捷键为空
         this.disableSelectionTranslator = false; // 默认不禁用划词翻译
         this.deeplx = ''; // DeepLX 默认服务地址

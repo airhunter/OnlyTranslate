@@ -194,6 +194,19 @@ function generateDisplayName(modifiers: string[], key: string): string {
   return [...modifierNames, keyDisplayName].join('+');
 }
 
+/** 取出实际生效的快捷键；未设置或已禁用时返回空字符串 */
+export function resolveHotkey(preset?: string, custom?: string): string {
+  const value = preset === 'custom' ? custom : preset;
+  return !value || value === 'none' ? '' : value;
+}
+
+/** 判断两个快捷键是否为同一组按键，忽略大小写和修饰键顺序 */
+export function isSameHotkey(first: string, second: string): boolean {
+  const [a, b] = [parseHotkey(first), parseHotkey(second)];
+  return a.isValid && b.isValid && a.key === b.key
+    && [...a.modifiers].sort().join() === [...b.modifiers].sort().join();
+}
+
 /**
  * 检查事件是否匹配指定的快捷键
  * @param event 键盘事件
@@ -238,12 +251,12 @@ export function matchesHotkey(event: KeyboardEvent, parsedHotkey: ParsedHotkey):
 
   if (keyMappings[parsedHotkey.key]) {
     return keyMappings[parsedHotkey.key].includes(eventKey) || 
-           keyMappings[parsedHotkey.key].some(k => eventCode?.includes(k));
+           eventCode === parsedHotkey.key;
   }
 
   // 普通字母数字键
   if (/^[a-z0-9]$/.test(parsedHotkey.key)) {
-    return eventKey === parsedHotkey.key || eventCode === `key${parsedHotkey.key}`;
+    return eventKey === parsedHotkey.key || eventCode === `key${parsedHotkey.key}` || eventCode === `digit${parsedHotkey.key}`;
   }
 
   // 功能键

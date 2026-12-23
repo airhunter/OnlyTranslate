@@ -353,6 +353,31 @@ describe('video subtitle manager lifecycle', () => {
     expect(mocks.buildSubtitleSegments).toHaveBeenCalledWith(expect.any(Array), 'en', { preserveCueTiming: false })
   })
 
+  it('replays captions captured while subtitles were off on generic caption sites', async () => {
+    window.location.href = 'https://www.udemy.com/course/test/learn/lecture/1'
+    vi.resetModules()
+    const { initVideoSubtitle, toggleSubtitleByHotkey } = await import('@/entrypoints/video/manager')
+    // 只取当前实例的监听器，避免同文件中其他用例的实例一起响应。
+    const addListener = vi.spyOn(window, 'addEventListener')
+    initVideoSubtitle()
+    const onMessage = addListener.mock.calls.find(([type]) => type === 'message')![1] as EventListener
+    addListener.mockRestore()
+    expect(toggleSubtitleByHotkey()).toBe(true)
+    onMessage(new MessageEvent('message', {
+      source: window,
+      data: { eventType: 'fr-subtitle-inject', type: 'subtitle-captured', url: 'https://www.udemy.com/captions/en.vtt', data: 'WEBVTT' },
+    }))
+    await Promise.resolve()
+    expect(mocks.schedulers).toHaveLength(0)
+
+    expect(toggleSubtitleByHotkey()).toBe(true)
+    await vi.waitFor(() => expect(mocks.schedulers).toHaveLength(1))
+    expect(mocks.overlayMount).toHaveBeenCalledOnce()
+
+    document.querySelector('video')!.remove()
+    expect(toggleSubtitleByHotkey()).toBe(false)
+  })
+
   it('loads Reddit captions into the shared scheduler and restores native captions when disabled', async () => {
     window.location.href = 'https://www.reddit.com/r/test/comments/1oiu9xm/video/'
     document.body.innerHTML = '<shreddit-player post-id="t3_1oiu9xm" src="https://v.redd.it/eflpgc6r0zxf1/HLSPlaylist.m3u8" caption-url="https://v.redd.it/eflpgc6r0zxf1/wh_ben_en.vtt"></shreddit-player>'
@@ -367,7 +392,7 @@ describe('video subtitle manager lifecycle', () => {
     vi.stubGlobal('browser', { runtime: { sendMessage } })
     try {
       vi.resetModules()
-      const { initVideoSubtitle } = await import('@/entrypoints/video/manager')
+      const { initVideoSubtitle, toggleSubtitleByHotkey } = await import('@/entrypoints/video/manager')
       initVideoSubtitle()
       await vi.waitFor(() => expect(mocks.schedulers).toHaveLength(1))
       const button = root.querySelector<HTMLButtonElement>('[data-only-translate-video]')!
@@ -388,8 +413,13 @@ describe('video subtitle manager lifecycle', () => {
       button.click()
       expect(mocks.schedulers).toHaveLength(2)
       expect(caption.style.visibility).toBe('hidden')
+      expect(toggleSubtitleByHotkey()).toBe(true)
+      expect(button.dataset.subtitleStatus).toBe('disabled')
+      expect(caption.style.visibility).toBe('')
+      expect(toggleSubtitleByHotkey()).toBe(true)
+      expect(mocks.schedulers).toHaveLength(3)
       host.remove()
-      await vi.waitFor(() => expect(mocks.schedulers[1].stop).toHaveBeenCalledOnce())
+      await vi.waitFor(() => expect(mocks.schedulers[2].stop).toHaveBeenCalledOnce())
       expect(caption.style.visibility).toBe('')
     } finally { vi.unstubAllGlobals() }
   })

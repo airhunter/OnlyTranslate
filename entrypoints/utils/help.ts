@@ -133,6 +133,7 @@ export const helpTopics: HelpTopic[] = [
           'help.topics.features.subtitleStep2',
           'help.topics.features.subtitleStep3',
           'help.topics.features.subtitleStep4',
+          'help.topics.features.subtitleStep5',
         ],
       },
       {
