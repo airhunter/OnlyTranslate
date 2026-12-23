@@ -111,6 +111,7 @@ export const helpTopics: HelpTopic[] = [
           'help.topics.features.hoverStep1',
           'help.topics.features.hoverStep2',
           'help.topics.features.hoverStep3',
+          'help.topics.features.hoverStep4',
         ],
       },
       {
