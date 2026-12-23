@@ -36,6 +36,9 @@ describe('ttsClient', () => {
     expect(detectSpeechLanguage('你好，世界')).toBe('zh-CN')
     expect(detectSpeechLanguage('日本語を読みます')).toBe('ja-JP')
     expect(detectSpeechLanguage('안녕하세요')).toBe('ko-KR')
+    expect(detectSpeechLanguage('Mong hỗ trợ phát triển thêm tiếng Việt')).toBe('vi-VN')
+    expect(detectSpeechLanguage('Où est la bibliothèque ?')).toBe('fr-FR')
+    expect(detectSpeechLanguage('¿Dónde está la biblioteca?')).toBe('es-ES')
   })
 
   it('uses the browser system voice when explicitly selected', async () => {

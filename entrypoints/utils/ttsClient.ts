@@ -18,6 +18,8 @@ export function detectSpeechLanguage(text: string): string {
   if (/[\uac00-\ud7af]/u.test(text)) return 'ko-KR'
   if (/[\u4e00-\u9fff]/u.test(text)) return 'zh-CN'
   if (/[\u0400-\u04ff]/u.test(text)) return 'ru-RU'
+  // 越南语与法语、西班牙语共用部分带调字母，需先按越南语专用字母判断。
+  if (/[ơưƠƯ\u1ea0-\u1ef9]/u.test(text)) return 'vi-VN'
   if (/[äöüßÄÖÜ]/u.test(text)) return 'de-DE'
   if (/[àâçéèêëîïôùûüÿæœÀÂÇÉÈÊËÎÏÔÙÛÜŸÆŒ]/u.test(text)) return 'fr-FR'
   if (/[áéíóúüñÁÉÍÓÚÜÑ]/u.test(text)) return 'es-ES'

@@ -43,6 +43,11 @@ describe('service options', () => {
     expect(options.inputBoxTranslationTarget).toContainEqual({ value: 'id', label: 'Bahasa Indonesia' })
   })
 
+  it('offers Vietnamese as a page and input translation target', () => {
+    expect(options.to).toContainEqual({ value: 'vi', label: 'Tiếng Việt' })
+    expect(options.inputBoxTranslationTarget).toContainEqual({ value: 'vi', label: 'Tiếng Việt' })
+  })
+
   it('offers the additional common page translation targets', () => {
     expect(options.to).toEqual(expect.arrayContaining([
       { value: 'zh-Hant', label: '繁體中文' },

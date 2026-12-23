@@ -60,7 +60,7 @@ Popup 右上角的「更多」菜单提供清除缓存、使用帮助等入口�
 ### 翻译服务、语言与设置
 
 - **丰富的翻译服务**：内置微软翻译、Google 翻译、Chrome 内置 AI 翻译（仅 Chrome）、DeepL、OpenAI、DeepSeek、Gemini、Claude、Kimi、智谱、MiniMax、阶跃星辰、SiliconCloud、Grok、NewAPI 等预设，并支持添加多个自定义服务（兼容 OpenAI 与 Anthropic 协议）、自动拉取模型列表，以及自动兼容 B 站 Index-Translate 接口。
-- **多语言与中文变体控制**：支持 12 种常用目标语言（简体中文、繁體中文、English、日本語、한국어、Français、Русский、Español、Deutsch、Português、Italiano、Bahasa Indonesia）；支持默认目标语言与互译语言的双向互译，新增「简繁互译」开关（默认关闭，简繁中文视为同语种自动跳过；开启后互译），并支持按服务单独控制 AI 思考模式。
+- **多语言与中文变体控制**：支持 13 种常用目标语言（简体中文、繁體中文、English、日本語、한국어、Français、Русский、Español、Deutsch、Português、Italiano、Bahasa Indonesia、Tiếng Việt）；支持默认目标语言与互译语言的双向互译，新增「简繁互译」开关（默认关闭，简繁中文视为同语种自动跳过；开启后互译），并支持按服务单独控制 AI 思考模式。
 - **多语言界面与离线帮助**：提供简体中文、English、繁體中文、日本語四种界面语言和可搜索的离线帮助与界面截图。
 
 ## 翻译范围怎么选

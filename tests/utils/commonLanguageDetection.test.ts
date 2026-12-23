@@ -13,6 +13,7 @@ describe('detectlang target language codes', () => {
     ['por', 'pt'],
     ['ita', 'it'],
     ['ind', 'id'],
+    ['vie', 'vi'],
   ])('normalizes %s to %s for translation direction', (detected, expected) => {
     mockFranc.mockReturnValue(detected)
     expect(detectlang('sample')).toBe(expected)

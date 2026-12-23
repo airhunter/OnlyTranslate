@@ -60,7 +60,7 @@ The **More** menu in the top-right of the popup contains Clear cache and Help. H
 ### Translation Services, Languages & Settings
 
 - **Flexible translation services**: Includes presets for Microsoft Translator, Google Translate, Chrome's built-in translator (Chrome only), DeepL, OpenAI, DeepSeek, Gemini, Claude, Kimi (Moonshot), Zhipu, MiniMax, StepFun, SiliconCloud, Grok, and NewAPI. Supports multiple custom providers (OpenAI and Anthropic-compatible protocols), automatic model list loading, and automatic compatibility with Bilibili's Index-Translate API.
-- **Languages & Chinese variant control**: Supports 12 target languages (Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, Russian, Spanish, German, Portuguese, Italian, and Indonesian), bidirectional translation between a default target language and a reverse language, a **Simplified ↔ Traditional Chinese** toggle (off by default so Chinese variants are treated as the same language and skipped; enable to translate between them), and per-service AI thinking-mode controls.
+- **Languages & Chinese variant control**: Supports 13 target languages (Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, Russian, Spanish, German, Portuguese, Italian, Indonesian, and Vietnamese), bidirectional translation between a default target language and a reverse language, a **Simplified ↔ Traditional Chinese** toggle (off by default so Chinese variants are treated as the same language and skipped; enable to translate between them), and per-service AI thinking-mode controls.
 - **Multilingual UI & offline guide**: Interface and searchable offline help with screenshots in Simplified Chinese, English, Traditional Chinese, and Japanese.
 
 ## Choosing a Translation Scope

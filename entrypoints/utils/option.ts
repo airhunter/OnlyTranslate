@@ -161,6 +161,7 @@ export const options = {
         {value: "pt", label: "Português"},
         {value: "it", label: "Italiano"},
         {value: "id", label: "Bahasa Indonesia"},
+        {value: "vi", label: "Tiếng Việt"},
     ],
     keys: [
         {value: "none", label: "无", labelKey: "option.hotkeys.none"},
@@ -280,6 +281,7 @@ export const options = {
         {value: "pt", label: "Português"},
         {value: "it", label: "Italiano"},
         {value: "id", label: "Bahasa Indonesia"},
+        {value: "vi", label: "Tiếng Việt"},
     ],
     inputBoxTranslationTrigger: [
         {value: "disabled", label: "关闭", labelKey: "option.inputTrigger.disabled"},

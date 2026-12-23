@@ -73,6 +73,8 @@ export function detectlang(origin: string): string {
             return "it";
         case "ind":
             return "id";
+        case "vie":
+            return "vi";
         default:
             return find; // 返回其他语言的识别结果
     }
