@@ -65,8 +65,9 @@ describe('EbookTranslationCoordinator', () => {
     const coordinator = new EbookTranslationCoordinator({ translate, onStatus: status => statuses.push(status) });
 
     await coordinator.start(document, ebookContext, 'bilingual');
-    expect(statuses.at(-1)).toMatchObject({ failed: 1, running: false });
+    expect(statuses.at(-1)).toMatchObject({ failed: 1, running: false, failureReason: 'unknown' });
     await coordinator.retryFailed();
+    expect(statuses.at(-1)).toHaveProperty('failureReason', undefined);
 
     expect(translate).toHaveBeenCalledTimes(3);
     expect(document.querySelectorAll('[data-onlytranslate-ebook-translation]')).toHaveLength(2);
@@ -125,7 +126,7 @@ describe('EbookTranslationCoordinator', () => {
       .mockResolvedValueOnce('旧译一')
       .mockResolvedValueOnce('旧译二')
       .mockResolvedValueOnce('新译一')
-      .mockRejectedValueOnce(new Error('offline'));
+      .mockRejectedValueOnce(new Error('翻译失败: 429 '));
     const cacheTranslation = vi.fn();
     const statuses: EbookTranslationStatus[] = [];
     const coordinator = new EbookTranslationCoordinator({
@@ -140,7 +141,7 @@ describe('EbookTranslationCoordinator', () => {
     expect(Array.from(document.querySelectorAll('[data-onlytranslate-ebook-translation]')).map(node => node.textContent))
       .toEqual(['旧译一', '旧译二']);
     expect(cacheTranslation).not.toHaveBeenCalled();
-    expect(statuses.at(-1)).toEqual({ total: 2, completed: 2, failed: 0, running: false });
+    expect(statuses.at(-1)).toEqual({ total: 2, completed: 2, failed: 0, running: false, failureReason: 'rateLimit' });
   });
 });
 

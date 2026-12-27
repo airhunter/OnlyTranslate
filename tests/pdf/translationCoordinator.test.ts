@@ -177,7 +177,7 @@ describe('PdfTranslationCoordinator', () => {
 
     expect(translate).toHaveBeenCalledTimes(2)
     expect(onTranslation).not.toHaveBeenCalled()
-    expect(onStatus).toHaveBeenLastCalledWith({ total: 1, completed: 0, failed: 1, running: false })
+    expect(onStatus).toHaveBeenLastCalledWith({ total: 1, completed: 0, failed: 1, running: false, failureReason: 'invalidResponse' })
   })
 })
 

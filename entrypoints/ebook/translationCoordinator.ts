@@ -13,6 +13,11 @@ import {
   isUnitVisible,
   type EbookTranslationUnit,
 } from './unitizer';
+import {
+  mostCommonFailureReason,
+  resolveTranslationFailureReason,
+  type TranslationFailureReason,
+} from '@/entrypoints/utils/translationFailure';
 import type { EbookDisplayMode } from './types';
 import type { TranslationPromptContext } from '@/entrypoints/utils/translationPrompt';
 import {
@@ -25,6 +30,8 @@ export interface EbookTranslationStatus {
   completed: number;
   failed: number;
   running: boolean;
+  /** 有失败段落时，出现最多的失败原因。 */
+  failureReason?: TranslationFailureReason;
 }
 
 type Translate = (origin: string, context: TranslationPromptContext, options: {
@@ -70,6 +77,7 @@ export class EbookTranslationCoordinator {
   private readonly translate: Translate;
   private readonly cacheTranslation: (origin: string, result: string, context: TranslationPromptContext) => void;
   private diagnosticContext?: TranslationDiagnosticContext;
+  private failureReasons: TranslationFailureReason[] = [];
   private chapterHref?: string;
   private prefetchHref?: string;
   // 保存进行中和已完成的提前翻译：换到该章时直接接上，关闭翻译缓存的用户也不会重复请求。
@@ -99,6 +107,7 @@ export class EbookTranslationCoordinator {
     this.installStyles(document);
     applyEbookDisplayMode(document, displayMode);
     this.units = collectEbookTranslationUnits(document);
+    this.failureReasons = [];
     this.status = { total: this.units.length, completed: 0, failed: 0, running: this.units.length > 0 };
     this.emitStatus();
 
@@ -121,6 +130,7 @@ export class EbookTranslationCoordinator {
       startedAt: Date.now(),
     };
     const ordered = [...this.units].sort((left, right) => Number(isUnitVisible(right)) - Number(isUnitVisible(left)));
+    this.failureReasons = [];
     this.status = { total: ordered.length, completed: 0, failed: 0, running: true };
     this.emitStatus();
 
@@ -134,6 +144,7 @@ export class EbookTranslationCoordinator {
         return { unit, ...result };
       } catch (error) {
         if (generation === this.generation && !isTranslationCancelledError(error)) {
+          this.failureReasons.push(resolveTranslationFailureReason(error));
           this.status.failed += 1;
           this.emitStatus();
         }
@@ -258,6 +269,7 @@ export class EbookTranslationCoordinator {
     if (failed.length === 0) return;
     const generation = this.generation;
     this.status.failed -= failed.length;
+    this.failureReasons = [];
     this.status.running = true;
     this.emitStatus();
     await Promise.allSettled(failed.map(unit => this.translateUnit(unit, generation)));
@@ -288,6 +300,7 @@ export class EbookTranslationCoordinator {
     } catch (error) {
       if (generation !== this.generation || isTranslationCancelledError(error)) return;
       unit.failed = true;
+      this.failureReasons.push(resolveTranslationFailureReason(error));
       this.status.failed += 1;
       this.emitStatus();
     }
@@ -367,6 +380,6 @@ export class EbookTranslationCoordinator {
   }
 
   private emitStatus(): void {
-    this.options.onStatus?.({ ...this.status });
+    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons) });
   }
 }

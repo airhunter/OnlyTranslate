@@ -9,6 +9,11 @@ import {
   type TranslationDiagnosticContext,
 } from '@/entrypoints/utils/translationDiagnostics'
 import { resolveTranslationDirection } from '@/entrypoints/utils/translationDirection'
+import {
+  mostCommonFailureReason,
+  resolveTranslationFailureReason,
+  type TranslationFailureReason,
+} from '@/entrypoints/utils/translationFailure'
 import type { PdfTextBlock } from './layout'
 
 interface PdfTranslationUnit extends PdfTextBlock {
@@ -20,6 +25,8 @@ export interface PdfTranslationStatus {
   completed: number
   failed: number
   running: boolean
+  /** 有失败段落时，出现最多的失败原因。 */
+  failureReason?: TranslationFailureReason
 }
 
 type Translate = (origin: string, context: string, options: {
@@ -110,6 +117,7 @@ export class PdfTranslationCoordinator {
   private generation = 0
   private readonly translate: Translate
   private status: PdfTranslationStatus = { total: 0, completed: 0, failed: 0, running: false }
+  private failureReasons: TranslationFailureReason[] = []
   private currentContext?: string
   private prefetchGeneration = 0
   private readonly prefetchContexts = new Set<string>()
@@ -135,6 +143,7 @@ export class PdfTranslationCoordinator {
       startedAt: Date.now(),
       pageUrl,
     }
+    this.failureReasons = []
     this.status = { total: units.length, completed: 0, failed: 0, running: units.length > 0 }
     this.emitStatus()
 
@@ -153,6 +162,7 @@ export class PdfTranslationCoordinator {
       }
       catch (error) {
         if (generation !== this.generation || isTranslationCancelledError(error)) return
+        this.failureReasons.push(resolveTranslationFailureReason(error))
         this.status.failed += 1
         this.emitStatus()
       }
@@ -280,6 +290,6 @@ export class PdfTranslationCoordinator {
   }
 
   private emitStatus(): void {
-    this.options.onStatus?.({ ...this.status })
+    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons) })
   }
 }

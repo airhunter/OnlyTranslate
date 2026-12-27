@@ -255,6 +255,8 @@
       </div>
     </header>
 
+    <TranslationFailureNotice :status="translationStatus" :config="config" @retry="retryFailed" />
+
     <div class="reader-layout" :class="{ 'reader-layout--collapsed': sidebarCollapsed }">
       <aside v-show="!sidebarCollapsed" id="ebook-sidebar" class="reader-sidebar">
         <div class="sidebar-tabs">
@@ -316,6 +318,8 @@ import browser from 'webextension-polyfill';
 import type { NavItem } from 'epubjs';
 import { useConfig } from '@/composables/useConfig';
 import { useTheme } from '@/composables/useTheme';
+import TranslationFailureNotice from '@/components/TranslationFailureNotice.vue';
+import { formatTranslationFailure } from '@/entrypoints/utils/translationFailure';
 import { isServiceConfigured } from '@/entrypoints/utils/option';
 import { resolveLocale } from '@/entrypoints/utils/i18n';
 import { EBOOK_BACKUP_EXTENSION, EbookBackupError } from './backup';
@@ -770,7 +774,11 @@ async function retranslateCurrentChapter(): Promise<void> {
     return;
   }
   const result = await coordinator.retranslate();
-  if (result === 'failed') translationNotice.value = t('ebook.retranslateFailed');
+  if (result === 'failed') {
+    const reason = translationStatus.failureReason;
+    translationNotice.value = [t('ebook.retranslateFailed'), reason && formatTranslationFailure(reason, config.value, t)]
+      .filter(Boolean).join(' ');
+  }
   if (result === 'empty') translationNotice.value = t('ebook.noTranslatableContent');
 }
 

@@ -149,6 +149,8 @@
       </div>
     </header>
 
+    <TranslationFailureNotice v-if="pageCount && shouldTranslatePdfMode(displayMode)" :status="translationStatus" :config="config" @retry="startTranslation" />
+
     <div v-if="libraryNotice" class="pdf-library-notice" role="status">
       <span>{{ libraryNotice }}</span>
       <button :aria-label="t('pdf.dismissNotice')" @click="clearLibraryNotice">×</button>
@@ -373,6 +375,7 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { useConfig } from '@/composables/useConfig'
 import { useTheme } from '@/composables/useTheme'
+import TranslationFailureNotice from '@/components/TranslationFailureNotice.vue'
 import { isServiceConfigured } from '@/entrypoints/utils/option'
 import { resolveLocale } from '@/entrypoints/utils/i18n'
 import { EbookRepository } from '@/entrypoints/ebook/repository'
