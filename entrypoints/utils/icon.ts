@@ -8,6 +8,7 @@ import {
 import { config } from "@/entrypoints/utils/config";
 import { styles } from "@/entrypoints/utils/constant";
 import { services, options } from "./option";
+import { isContentSafetyError } from "./contentSafetyError";
 import { t } from "@/entrypoints/utils/i18n/page";
 
 const icon = {
@@ -87,6 +88,11 @@ function handleErrorClick(errMsg: string) {
   return (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
+
+    if (isContentSafetyError(errMsg)) {
+      sendWarningMessage(t("translationFailure.contentFilter"));
+      return;
+    }
 
     const message = getErrorMessage(errMsg);
     sendErrorMessage(message); // 发送错误提示

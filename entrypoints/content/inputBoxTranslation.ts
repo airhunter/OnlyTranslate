@@ -7,6 +7,7 @@ import {
   createDiagnosticMetadata,
   createTranslationDiagnosticId,
 } from '@/entrypoints/utils/translationDiagnostics'
+import { isContentSafetyError } from '@/entrypoints/utils/contentSafetyError'
 import type { TranslationDiagnosticMetadata } from '@/entrypoints/utils/translationDiagnostics'
 
 export type InputBoxTranslationTrigger =
@@ -517,7 +518,7 @@ export function setupInputBoxTranslation(options: InputBoxTranslationOptions): I
       if (disposed || generation !== requestGeneration) return
       clearElementAnimation(element)
       const errorMessage = getInputTranslationErrorMessage(error, context)
-      showStatus(element, errorMessage, 'error', 2600)
+      showStatus(element, errorMessage, 'error', isContentSafetyError(error) ? 6000 : 2600)
       context.logger.error('Input box translation failed:', error)
     }
   }
@@ -929,6 +930,9 @@ function getInputTranslationErrorMessage(
   if (!normalizedMessage || normalizedMessage === fallback) return fallback
   if (normalizedMessage === context.t('runtime.translationRequestTimeout')) {
     return context.t('runtime.translationRequestTimeout')
+  }
+  if (isContentSafetyError(normalizedMessage)) {
+    return context.t('translationFailure.contentFilter')
   }
   if (/\b429\b|too many requests|rate[ -]?limit/i.test(normalizedMessage)) {
     return context.t('runtime.inputTranslationRateLimited')

@@ -268,6 +268,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watch
 import { autoUpdate, computePosition, flip, hide, offset, shift, type VirtualElement } from '@floating-ui/dom'
 import { storage } from '@wxt-dev/storage'
 import { config } from '@/entrypoints/utils/config'
+import { isContentSafetyError } from '@/entrypoints/utils/contentSafetyError'
 import {
   analyzeSelectionText,
   cacheTranslationResult,
@@ -710,7 +711,7 @@ const getTranslation = async (useCache = config.useCache) => {
     translationResult.value = result
   } catch (cause) {
     if (controller.signal.aborted || requestId !== activeTranslationRequestId || isTranslationCancelledError(cause)) return
-    error.value = t('selection.failed')
+    error.value = t(isContentSafetyError(cause) ? 'translationFailure.contentFilter' : 'selection.failed')
     console.error('Selection translation failed:', cause)
   } finally {
     if (requestId === activeTranslationRequestId) {
@@ -749,7 +750,7 @@ const getAnalysis = async () => {
     analysisResult.value = result
   } catch (cause) {
     if (controller.signal.aborted || requestId !== activeTranslationRequestId || isTranslationCancelledError(cause)) return
-    error.value = t('selection.analysisFailed')
+    error.value = t(isContentSafetyError(cause) ? 'translationFailure.contentFilter' : 'selection.analysisFailed')
     console.error('Selection analysis failed:', cause)
   } finally {
     if (requestId === activeTranslationRequestId) {

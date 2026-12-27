@@ -20,6 +20,11 @@ describe('translation failure reasons', () => {
     ['翻译失败: 503 Service Unavailable', 'unavailable'],
     ['翻译失败: 上游未返回内容', 'invalidResponse'],
     ['Translation service returned the source text', 'invalidResponse'],
+    ['翻译失败: 400  body: {"error":{"code":"data_inspection_failed","param":null,"message":"Output data may contain inappropriate content.","type":"data_inspection_failed"},"id":"chatcmpl-429"}', 'contentFilter'],
+    ['翻译失败: 400 body: {"error":{"message":"Content Exists Risk","type":"invalid_request_error"}}', 'contentFilter'],
+    ['翻译失败: 400 body: {"error":{"code":"content_filter","innererror":{"code":"ResponsibleAIPolicyViolation"}}}', 'contentFilter'],
+    ['翻译失败: 400 body: {"error":{"code":"1301","message":"..."}}', 'contentFilter'],
+    ['翻译失败: 400 Bad Request body: {"error":{"message":"Invalid model"}}', 'unknown'],
     ['something else', 'unknown'],
   ])('maps "%s" to %s', (message, reason) => {
     expect(resolveTranslationFailureReason(new Error(message))).toBe(reason)

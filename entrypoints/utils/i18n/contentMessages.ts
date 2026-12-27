@@ -2,6 +2,7 @@ import { pageTranslationMessages } from './pageTranslationMessages'
 
 export const contentMessages = {
   'zh-CN': {
+    translationFailure: { contentFilter: 'AI 服务商的内容安全审核拒绝了这段内容，因此没有返回译文。这不是扩展故障，可更换翻译服务或模型后重试。' },
     popup: { smartScope: '识文', fullScope: '全页', service: '翻译服务', ebooksTab: '阅读' },
     pdf: { openCurrent: '用只译阅读此 PDF' },
     selection: {
@@ -53,6 +54,7 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: '翻译目标语言' } }
   },
   'en-US': {
+    translationFailure: { contentFilter: "The AI provider's content safety filter rejected this text, so no translation was returned. This is not an extension error. Try another translation service or model." },
     popup: { smartScope: 'Smart', fullScope: 'Full page', service: 'Translation service', ebooksTab: 'Reading' },
     pdf: { openCurrent: 'Read this PDF with OnlyTranslate' },
     selection: {
@@ -114,6 +116,7 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: 'Target language' } }
   },
   'zh-TW': {
+    translationFailure: { contentFilter: 'AI 服務商的內容安全審查拒絕了這段內容，因此沒有傳回譯文。這不是擴充功能故障，可更換翻譯服務或模型後重試。' },
     popup: { smartScope: '識文', fullScope: '全頁', service: '翻譯服務', ebooksTab: '閱讀' },
     pdf: { openCurrent: '使用只譯閱讀此 PDF' },
     selection: {
@@ -166,6 +169,7 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: '翻譯目標語言' } }
   },
   'ja-JP': {
+    translationFailure: { contentFilter: 'AI サービス提供元のコンテンツ安全審査により、この文章の翻訳が拒否されました。拡張機能の不具合ではありません。別の翻訳サービスまたはモデルでお試しください。' },
     popup: { smartScope: '本文', fullScope: '全ページ', service: '翻訳サービス', ebooksTab: '読書' },
     pdf: { openCurrent: 'OnlyTranslate でこの PDF を読む' },
     selection: {

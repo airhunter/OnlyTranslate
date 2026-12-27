@@ -18,6 +18,7 @@ const messages: Record<string, string> = {
   'runtime.inputTranslationUnchanged': 'No translation needed',
   'runtime.inputTranslationFailed': 'Translation failed',
   'runtime.inputTranslationRateLimited': 'Too many translation requests',
+  'translationFailure.contentFilter': 'Provider rejected the content',
   'runtime.inputTranslationReloadPage': 'Refresh this page and try again',
   'runtime.inputTranslationUnsupportedEditor': 'Unsupported editor',
   'runtime.translationRequestTimeout': 'Translation request timed out',
@@ -671,6 +672,35 @@ describe('input box translation', () => {
     await vi.waitFor(() => {
       expect(document.querySelector('.fluent-input-tooltip.error')?.textContent)
         .toContain('Too many translation requests')
+    })
+  })
+
+  it('explains that the provider rejected the content instead of showing the raw response', async () => {
+    document.body.innerHTML = '<textarea>hello</textarea>'
+    const textarea = document.querySelector('textarea')!
+    textarea.focus()
+    const runtime = {
+      sendMessage: vi.fn().mockResolvedValue({
+        success: false,
+        error: '翻译失败: 400 body: {"error":{"code":"data_inspection_failed"}}'
+      })
+    }
+    setup(
+      { inputBoxTranslationTrigger: 'ctrl_enter' },
+      '',
+      { runtime, logger: { error: vi.fn() } }
+    )
+
+    document.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter',
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true
+    }))
+
+    await vi.waitFor(() => {
+      expect(document.querySelector('.fluent-input-tooltip.error')?.textContent)
+        .toContain('Provider rejected the content')
     })
   })
 

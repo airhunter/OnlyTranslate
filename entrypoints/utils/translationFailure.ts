@@ -1,8 +1,10 @@
+import { isContentSafetyError } from './contentSafetyError'
 import type { Config } from './model'
 import { options, services } from './option'
 import { classifyTranslationDiagnosticError } from './translationDiagnostics'
 
 export type TranslationFailureReason =
+  | 'contentFilter'
   | 'rateLimit'
   | 'quota'
   | 'authentication'
@@ -17,6 +19,7 @@ type Translate = (key: string, params?: Record<string, unknown>) => string
 /** 把翻译错误归为用户能看懂、能处理的原因；错误原文可能包含服务端返回的内容，不直接展示。 */
 export function resolveTranslationFailureReason(error: unknown): TranslationFailureReason {
   const message = error instanceof Error ? error.message : String(error ?? '')
+  if (isContentSafetyError(message)) return 'contentFilter'
   if (/\b402\b|insufficient[_ ](?:quota|balance)|余额不足/i.test(message)) return 'quota'
   // Gemini 的密钥错误返回 400，只能从内容判断。
   if (/api[_ ]key[_ ](?:not valid|invalid)|invalid[_ ]api[_ ]key/i.test(message)) return 'authentication'

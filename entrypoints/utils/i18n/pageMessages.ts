@@ -1,5 +1,5 @@
 export const pageMessages = {
-  'zh-CN': { runtime: {
+  'zh-CN': { translationFailure: { contentFilter: 'AI 服务商的内容安全审核拒绝了这段内容，因此没有返回译文。这不是扩展故障，可更换翻译服务或模型后重试。' }, runtime: {
     retry: '重试', errorReason: '错误原因', tokenInvalid: 'Token 似乎有点问题，请前往设置页面重新配置后再试。',
     rateLimited: '你的请求频率过高，被【{service}】拒绝了，请稍后再试吧~', networkUnstable: '网络连接好像不稳定，请检查网络后再试。',
     modelInvalid: '模型配置可能有误，请前往设置页面进行检查和调整。', timeout: '请求超时啦，请稍后再试一次。',
@@ -9,7 +9,7 @@ export const pageMessages = {
     translationOnlyApplyFailed: '无法将译文安全对应到页面结构，已保留原文，请重试',
     inputTranslationReloadPage: '扩展已更新或重新加载，请刷新当前网页以继续使用',
   } },
-  'en-US': { runtime: {
+  'en-US': { translationFailure: { contentFilter: "The AI provider's content safety filter rejected this text, so no translation was returned. This is not an extension error. Try another translation service or model." }, runtime: {
     retry: 'Retry', errorReason: 'Error reason', tokenInvalid: 'The token seems invalid. Reconfigure it in Settings and try again.',
     rateLimited: 'Your request rate is too high and was rejected by {service}. Please try again later.',
     networkUnstable: 'The network connection seems unstable. Check your network and try again.',
@@ -22,7 +22,7 @@ export const pageMessages = {
     translationOnlyApplyFailed: 'The translation could not be safely matched to the page structure. The original text was kept. Please retry.',
     inputTranslationReloadPage: 'The extension was updated or reloaded. Refresh this page to continue.',
   } },
-  'zh-TW': { runtime: {
+  'zh-TW': { translationFailure: { contentFilter: 'AI 服務商的內容安全審查拒絕了這段內容，因此沒有傳回譯文。這不是擴充功能故障，可更換翻譯服務或模型後重試。' }, runtime: {
     retry: '重試', errorReason: '錯誤原因', tokenInvalid: 'Token 似乎有點問題，請前往設定頁面重新設定後再試。',
     rateLimited: '你的請求頻率過高，被【{service}】拒絕了，請稍後再試吧~',
     networkUnstable: '網路連線似乎不穩定，請檢查網路後再試。', modelInvalid: '模型設定可能有誤，請前往設定頁面檢查和調整。',
@@ -33,7 +33,7 @@ export const pageMessages = {
     translationOnlyApplyFailed: '無法將譯文安全對應至頁面結構，已保留原文，請重試',
     inputTranslationReloadPage: '擴充功能已更新或重新載入，請重新整理目前網頁以繼續使用',
   } },
-  'ja-JP': { runtime: {
+  'ja-JP': { translationFailure: { contentFilter: 'AI サービス提供元のコンテンツ安全審査により、この文章の翻訳が拒否されました。拡張機能の不具合ではありません。別の翻訳サービスまたはモデルでお試しください。' }, runtime: {
     retry: '再試行', errorReason: 'エラー理由', tokenInvalid: 'Token に問題があるようです。設定ページで再設定してからお試しください。',
     rateLimited: 'リクエスト頻度が高すぎるため、{service} に拒否されました。しばらくしてから再試行してください。',
     networkUnstable: 'ネットワーク接続が不安定なようです。確認してから再試行してください。',

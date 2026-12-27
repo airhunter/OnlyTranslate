@@ -151,6 +151,7 @@ export const messages = {
       bookFinished: '本书已读完'
     },
     translationFailure: {
+      contentFilter: 'AI 服务商的内容安全审核拒绝了这段内容，因此没有返回译文。这不是扩展故障，可更换翻译服务或模型后重试。',
       google: 'Google 翻译',
       microsoft: '微软翻译',
       chrome: 'Chrome 内置翻译',
@@ -877,6 +878,7 @@ export const messages = {
       bookFinished: 'You finished this book'
     },
     translationFailure: {
+      contentFilter: "The AI provider's content safety filter rejected this text, so no translation was returned. This is not an extension error. Try another translation service or model.",
       google: 'Google Translate',
       microsoft: 'Microsoft Translator',
       chrome: 'Chrome built-in translation',
@@ -1603,6 +1605,7 @@ export const messages = {
       bookFinished: '本書已讀完'
     },
     translationFailure: {
+      contentFilter: 'AI 服務商的內容安全審查拒絕了這段內容，因此沒有傳回譯文。這不是擴充功能故障，可更換翻譯服務或模型後重試。',
       google: 'Google 翻譯',
       microsoft: '微軟翻譯',
       chrome: 'Chrome 內建翻譯',
@@ -2329,6 +2332,7 @@ export const messages = {
       bookFinished: 'この本を読み終えました'
     },
     translationFailure: {
+      contentFilter: 'AI サービス提供元のコンテンツ安全審査により、この文章の翻訳が拒否されました。拡張機能の不具合ではありません。別の翻訳サービスまたはモデルでお試しください。',
       google: 'Google 翻訳',
       microsoft: 'Microsoft 翻訳',
       chrome: 'Chrome 内蔵翻訳',
