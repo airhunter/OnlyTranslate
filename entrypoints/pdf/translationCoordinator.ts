@@ -35,6 +35,8 @@ interface PdfTranslationCoordinatorOptions {
   translate?: Translate
   onTranslation?: (blockId: string, translation: string) => void
   onStatus?: (status: PdfTranslationStatus) => void
+  /** 服务、模型等会影响译文的配置标识；变化后不再使用此前提前译好的内容。 */
+  getVariant?: () => string
 }
 
 const ACADEMIC_ACRONYM = /\b(?!PDFMATH\d+\b)[A-Z]{2,}[A-Z0-9]*s?\b/g
@@ -108,13 +110,20 @@ export class PdfTranslationCoordinator {
   private generation = 0
   private readonly translate: Translate
   private status: PdfTranslationStatus = { total: 0, completed: 0, failed: 0, running: false }
+  private currentContext?: string
+  private prefetchGeneration = 0
+  private readonly prefetchContexts = new Set<string>()
+  // 保存进行中和已完成的提前翻译：翻到该页时直接接上，关闭翻译缓存的用户也不会重复请求。
+  private readonly prefetched = new Map<string, Promise<string>>()
+  private readonly pendingPrefetchKeys = new Set<string>()
 
   constructor(private readonly options: PdfTranslationCoordinatorOptions = {}) {
     this.translate = options.translate ?? translateText
   }
 
   async start(blocks: PdfTranslationUnit[], context: string, pageUrl?: string): Promise<void> {
-    this.cancel()
+    this.leavePage(context)
+    this.currentContext = context
     const generation = this.generation
     const units = blocks.filter(block => block.translatable)
     const direction = resolveTranslationDirection(units
@@ -131,28 +140,11 @@ export class PdfTranslationCoordinator {
 
     await Promise.allSettled(units.map(async block => {
       try {
-        const protectedMath = protectInlineMath(block)
-        const protectedText = protectAcademicAcronyms(protectedMath.source)
-        const requestOptions = {
-          allowBatch: true,
-          priority: 'high',
-          sourceLangHint: direction.sourceLang,
-          targetLangHint: direction.targetLang,
-          diagnostics,
-        } as const
-        let translated = await this.translate(protectedText.source, context, requestOptions)
-        let restored = protectedMath.restore(protectedText.restore(translated))
-        if (isLikelyUntranslated(translationSource(block), restored, direction.targetLang)) {
-          translated = await this.translate(protectedText.source, context, {
-            ...requestOptions,
-            allowBatch: false,
-            useCache: false,
-          })
-          restored = protectedMath.restore(protectedText.restore(translated))
-        }
-        if (isLikelyUntranslated(translationSource(block), restored, direction.targetLang)) {
-          throw new Error('Translation service returned the source text')
-        }
+        const prefetched = this.prefetched.get(this.prefetchKey(block, context, direction))
+        let restored = prefetched ? await prefetched.catch(() => undefined) : undefined
+        if (generation !== this.generation) return
+        // 没有提前翻译，或提前翻译失败时，按普通流程翻译。
+        restored ??= await this.translateBlock(block, context, direction, diagnostics, 'high')
         if (generation !== this.generation) return
         const translation = normalizeHeadingTranslation(block, restored)
         this.options.onTranslation?.(block.id, translation)
@@ -171,8 +163,116 @@ export class PdfTranslationCoordinator {
     this.emitStatus()
   }
 
+  /**
+   * 在后台翻译尚未打开的页面，不影响当前页的译文和进度。
+   * 返回 false 表示已被取消，或整页都失败、不适合继续往后翻译。
+   */
+  async prefetch(blocks: PdfTranslationUnit[], context: string, pageUrl?: string): Promise<boolean> {
+    const generation = this.prefetchGeneration
+    this.prefetchContexts.add(context)
+    const units = blocks.filter(block => block.translatable)
+    const direction = resolveTranslationDirection(units
+      .map(block => translationSource(block))
+      .join('\n'))
+    const diagnostics: TranslationDiagnosticContext = {
+      sessionId: createTranslationDiagnosticId('pdf'),
+      scene: 'pdf',
+      startedAt: Date.now(),
+      pageUrl,
+    }
+    const results = await Promise.allSettled(units.map(block => {
+      const key = this.prefetchKey(block, context, direction)
+      const existing = this.prefetched.get(key)
+      if (existing) return existing
+      const translation = this.translateBlock(block, context, direction, diagnostics, 'background')
+      this.prefetched.set(key, translation)
+      this.pendingPrefetchKeys.add(key)
+      translation.then(() => {
+        if (this.prefetched.get(key) === translation) this.pendingPrefetchKeys.delete(key)
+      }, () => {
+        if (this.prefetched.get(key) !== translation) return
+        this.pendingPrefetchKeys.delete(key)
+        this.prefetched.delete(key)
+      })
+      return translation
+    }))
+    if (generation !== this.prefetchGeneration) return false
+    return !results.length || results.some(result => result.status === 'fulfilled')
+  }
+
+  /** 翻到正在提前翻译的页面时保留这些请求，否则取消全部。 */
+  leavePage(nextContext: string): void {
+    const keepsPrefetch = !this.status.running
+      && (this.prefetchContexts.has(nextContext) || this.currentContext === nextContext)
+    if (keepsPrefetch) this.generation += 1
+    else this.cancel()
+  }
+
+  /** 只停止提前翻译，不打断正在翻译的当前页。 */
+  cancelPrefetch(): void {
+    if (!this.status.running) this.cancel()
+  }
+
+  /** 换文档时使用：连同已提前译好的内容一起丢弃。 */
+  reset(): void {
+    this.cancel()
+    this.currentContext = undefined
+    this.prefetched.clear()
+  }
+
+  private prefetchKey(
+    block: PdfTranslationUnit,
+    context: string,
+    direction: { sourceLang: string, targetLang: string },
+  ): string {
+    return JSON.stringify([
+      this.options.getVariant?.() ?? '',
+      context,
+      direction.sourceLang,
+      direction.targetLang,
+      translationSource(block),
+    ])
+  }
+
+  private async translateBlock(
+    block: PdfTranslationUnit,
+    context: string,
+    direction: { sourceLang: string, targetLang: string },
+    diagnostics: TranslationDiagnosticContext,
+    priority: TranslationPriority,
+  ): Promise<string> {
+    const protectedMath = protectInlineMath(block)
+    const protectedText = protectAcademicAcronyms(protectedMath.source)
+    const requestOptions = {
+      allowBatch: true,
+      priority,
+      sourceLangHint: direction.sourceLang,
+      targetLangHint: direction.targetLang,
+      diagnostics,
+    }
+    let translated = await this.translate(protectedText.source, context, requestOptions)
+    let restored = protectedMath.restore(protectedText.restore(translated))
+    if (isLikelyUntranslated(translationSource(block), restored, direction.targetLang)) {
+      translated = await this.translate(protectedText.source, context, {
+        ...requestOptions,
+        allowBatch: false,
+        useCache: false,
+      })
+      restored = protectedMath.restore(protectedText.restore(translated))
+    }
+    if (isLikelyUntranslated(translationSource(block), restored, direction.targetLang)) {
+      throw new Error('Translation service returned the source text')
+    }
+    return restored
+  }
+
   cancel(): void {
     this.generation += 1
+    this.prefetchGeneration += 1
+    this.prefetchContexts.clear()
+    // 清空队列后，排队中的请求不会再有结果，不能留给之后的页面等待。
+    this.pendingPrefetchKeys.forEach(key => this.prefetched.delete(key))
+    this.pendingPrefetchKeys.clear()
     cancelAllTranslations()
     if (!this.status.running) return
     this.status.running = false

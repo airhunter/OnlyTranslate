@@ -51,7 +51,7 @@ describe('PDF library layout', () => {
     expect(pdfStyles).toContain('.pdf-original-panel { position: relative; overflow-x: auto;');
     expect(pdfStyles).toContain('.pdf-translation-panel { overflow-x: hidden; }');
     expect(pdfStyles).toContain('.pdf-workspace { min-width: 0; min-height: 0; overflow: hidden;');
-    expect(pdfTemplate).toContain('(originalPanel.value.clientWidth || fallbackPanelWidth) - 42');
+    expect(pdfTemplate).toContain('(originalPanel.value?.clientWidth || fallbackPanelWidth) - 42');
   });
 
   it('zooms the original PDF around the pointer without rerunning layout or translation', () => {
@@ -131,7 +131,7 @@ describe('PDF library layout', () => {
 
   it('uses conservative reading blocks when the local layout model is unavailable', () => {
     expect(pdfTemplate).toContain("if (layoutStatus.mode !== 'semantic') return overlayTranslationBlocks.value");
-    expect(pdfTemplate).toContain("usesSemanticLayout.value && layoutStatus.mode === 'semantic'");
+    expect(pdfTemplate).toContain("usesSemanticLayout.value && layoutMode === 'semantic'");
     expect(pdfTemplate).toContain('if (pageCount.value && usesSemanticLayout.value) await renderCurrentPage()');
   });
 

@@ -50,9 +50,13 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .pdf-reading-settings__panel label { display: grid; grid-template-columns: 84px minmax(0, 1fr) 50px; align-items: center; gap: 10px; font-size: 12px; }
 .pdf-reading-settings__panel input { width: 100%; min-width: 0; margin: 0; accent-color: #3975d7; }
 .pdf-reading-settings__panel output { color: #656b75; text-align: right; font-variant-numeric: tabular-nums; }
+.pdf-reading-settings__panel select { grid-column: 2 / -1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid #d8dde6; border-radius: 8px; background: #fff; color: inherit; }
+.pdf-reading-settings__hint { margin: -6px 0 0; color: #656b75; font-size: 11px; line-height: 1.5; }
 .pdf-reading-settings__panel .control-button { justify-self: end; }
 .dark .pdf-reading-settings__panel { border-color: #3a3f47; background: rgb(29 33 40 / 98%); color: #e6e8ec; box-shadow: 0 16px 42px rgb(0 0 0 / 32%); }
-.dark .pdf-reading-settings__panel output { color: #b0b5be; }
+.dark .pdf-reading-settings__panel output,
+.dark .pdf-reading-settings__hint { color: #b0b5be; }
+.dark .pdf-reading-settings__panel select { border-color: #3a3f47; background: #252a32; }
 .library-button { display: inline-flex; height: 38px; flex: none; align-items: center; gap: 6px; padding: 0 13px; border-radius: 10px; font-size: 12px; font-weight: 750; transition: border-color .15s ease, background .15s ease, color .15s ease, transform .15s ease; }
 .library-button:hover:not(:disabled) { transform: translateY(-1px); }
 .library-button span { display: grid; width: 18px; height: 18px; place-items: center; border-radius: 50%; font-size: 13px; line-height: 1; }

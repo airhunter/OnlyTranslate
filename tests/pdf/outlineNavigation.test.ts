@@ -34,7 +34,7 @@ vi.mock('@/entrypoints/pdf/url', () => ({ getRequestedPdfBookId: () => undefined
 vi.mock('@/entrypoints/pdf/layoutModelStore', () => ({
   PDF_LAYOUT_MODEL: { size: 23000000 }, pdfLayoutModelStore: { getStatus: async () => ({ installed: false }), close() {} },
 }))
-vi.mock('@/entrypoints/pdf/translationCoordinator', () => ({ PdfTranslationCoordinator: class { cancel() {} } }))
+vi.mock('@/entrypoints/pdf/translationCoordinator', () => ({ PdfTranslationCoordinator: class { cancel() {} leavePage() {} cancelPrefetch() {} reset() {} } }))
 vi.mock('@/entrypoints/pdf/readerController', () => ({
   PdfSourceError: class extends Error {},
   downloadRemotePdf: vi.fn(),
@@ -149,12 +149,12 @@ describe('PDF reader outline navigation', () => {
     await gap.setValue('8')
     await gap.trigger('change')
     expect(style.getPropertyValue('--pdf-paragraph-gap')).toBe('8px')
-    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 8, pageWidth: 1000 })
+    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 8, pageWidth: 1000, prefetchPages: 1 })
 
     await app.get('.pdf-reading-settings__panel button').trigger('click')
     expect(style.getPropertyValue('--pdf-paragraph-gap')).toBe('18px')
     expect(style.getPropertyValue('--pdf-reading-width')).toBe('820px')
-    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 18, pageWidth: 820 })
+    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 18, pageWidth: 820, prefetchPages: 1 })
     expect(mocks.saveReaderSettings).toHaveBeenLastCalledWith(expect.objectContaining({ fontScale: 100, lineHeight: 1.7 }))
   })
 

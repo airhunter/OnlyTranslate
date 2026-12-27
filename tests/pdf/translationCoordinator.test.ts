@@ -19,6 +19,7 @@ vi.mock('@/entrypoints/utils/translationDirection', () => ({
 }))
 
 import type { PdfTextBlock } from '@/entrypoints/pdf/layout'
+import { cancelAllTranslations } from '@/entrypoints/utils/translateApi'
 import { PdfTranslationCoordinator } from '@/entrypoints/pdf/translationCoordinator'
 
 function block(id: string, text: string, translatable = true): PdfTextBlock {
@@ -177,5 +178,73 @@ describe('PdfTranslationCoordinator', () => {
     expect(translate).toHaveBeenCalledTimes(2)
     expect(onTranslation).not.toHaveBeenCalled()
     expect(onStatus).toHaveBeenLastCalledWith({ total: 1, completed: 0, failed: 1, running: false })
+  })
+})
+
+describe('PdfTranslationCoordinator prefetch', () => {
+  function setup(translate: (text: string) => Promise<string>, getVariant?: () => string) {
+    const spy = vi.fn(translate)
+    const onTranslation = vi.fn()
+    const onStatus = vi.fn()
+    vi.mocked(cancelAllTranslations).mockClear()
+    return { translate: spy, onTranslation, onStatus, coordinator: new PdfTranslationCoordinator({ translate: spy, onTranslation, onStatus, getVariant }) }
+  }
+
+  it('translates the next page in the background and reuses it on page turn', async () => {
+    const { translate, onTranslation, onStatus, coordinator } = setup(async text => `译文：${text}`)
+    await expect(coordinator.prefetch([block('b', 'Next page')], 'page 2')).resolves.toBe(true)
+    expect(translate).toHaveBeenCalledWith('Next page', 'page 2', expect.objectContaining({ priority: 'background' }))
+    expect(onTranslation).not.toHaveBeenCalled()
+    expect(onStatus).not.toHaveBeenCalled()
+
+    await coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(translate).toHaveBeenCalledTimes(1)
+    expect(onTranslation).toHaveBeenCalledWith('b', '译文：Next page')
+  })
+
+  it('keeps an in-flight prefetch when the reader turns to that page', async () => {
+    let finish!: (value: string) => void
+    const { translate, onTranslation, coordinator } = setup(() => new Promise(resolve => { finish = resolve }))
+    const prefetch = coordinator.prefetch([block('b', 'Next page')], 'page 2')
+    coordinator.leavePage('page 2')
+    const start = coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(cancelAllTranslations).not.toHaveBeenCalled()
+    finish('下一页')
+    await Promise.all([prefetch, start])
+    expect(translate).toHaveBeenCalledTimes(1)
+    expect(onTranslation).toHaveBeenCalledWith('b', '下一页')
+  })
+
+  it('drops requests that never settle after jumping elsewhere, then translates normally', async () => {
+    const { translate, onTranslation, coordinator } = setup(async text => `译文：${text}`)
+    translate.mockImplementationOnce(() => new Promise(() => {}))
+    void coordinator.prefetch([block('b', 'Next page')], 'page 2')
+    coordinator.leavePage('page 9')
+    expect(cancelAllTranslations).toHaveBeenCalledTimes(1)
+    await coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(translate).toHaveBeenCalledTimes(2)
+    expect(onTranslation).toHaveBeenCalledWith('b', '译文：Next page')
+  })
+
+  it('retries a failed prefetch when the page is opened', async () => {
+    const { translate, onStatus, coordinator } = setup(async text => `译文：${text}`)
+    translate.mockRejectedValueOnce(new Error('quota'))
+    await expect(coordinator.prefetch([block('b', 'Next page')], 'page 2')).resolves.toBe(false)
+    await coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(translate).toHaveBeenLastCalledWith('Next page', 'page 2', expect.objectContaining({ priority: 'high' }))
+    expect(onStatus).toHaveBeenLastCalledWith({ total: 1, completed: 1, failed: 0, running: false })
+  })
+
+  it('does not reuse a prefetch after the service changes or the document is reset', async () => {
+    let variant = 'a'
+    const { translate, coordinator } = setup(async text => `译文：${text}`, () => variant)
+    await coordinator.prefetch([block('b', 'Next page')], 'page 2')
+    variant = 'b'
+    await coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(translate).toHaveBeenCalledTimes(2)
+    variant = 'a'
+    coordinator.reset()
+    await coordinator.start([block('b', 'Next page')], 'page 2')
+    expect(translate).toHaveBeenCalledTimes(3)
   })
 })

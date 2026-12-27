@@ -9,8 +9,8 @@ import {
 } from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { buildPdfTextBlocks, type PdfTextBlock, type PdfTextSpan } from './layout'
-import { PdfLayoutModelClient } from './layoutModelClient'
-import { buildSemanticPdfBlocks } from './semanticLayout'
+import { PdfLayoutModelClient, type PdfLayoutAnalysis } from './layoutModelClient'
+import { buildSemanticPdfBlocks, type PdfLayoutRegion } from './semanticLayout'
 import { refineFormulaCropBounds } from './formulaCrop'
 import { PdfOutlineController, type PdfOutlineItem, type PdfOutlineTarget } from './outline'
 
@@ -100,6 +100,37 @@ function createLayoutCanvas(source: HTMLCanvasElement, width: number, height: nu
   if (!context) throw new PdfSourceError('LOAD_FAILED', 'Canvas layout analysis is unavailable')
   context.drawImage(source, 0, 0, canvas.width, canvas.height)
   return canvas
+}
+
+function readLayoutImage(source: HTMLCanvasElement, viewport: PageViewport): ImageData {
+  const layoutCanvas = createLayoutCanvas(source, viewport.width, viewport.height)
+  const layoutContext = layoutCanvas.getContext('2d', { willReadFrequently: true })
+  if (!layoutContext) throw new Error('无法读取 PDF 页面像素')
+  return layoutContext.getImageData(0, 0, layoutCanvas.width, layoutCanvas.height)
+}
+
+function buildReadableSemanticBlocks(
+  spans: PdfTextSpan[],
+  regions: PdfLayoutRegion[],
+  viewport: PageViewport,
+  pageNumber: number,
+): PdfTextBlock[] {
+  const semanticBlocks = buildSemanticPdfBlocks(
+    spans,
+    regions,
+    viewport.width,
+    viewport.height,
+    `page-${pageNumber}`,
+  )
+  const readableCharacters = semanticBlocks
+    .filter(block => ['heading', 'body', 'abstract', 'list-item', 'caption'].includes(block.kind))
+    .reduce((total, block) => total + block.text.replace(/\s/g, '').length, 0)
+  if (readableCharacters < 24) throw new Error('模型未识别到足够的可读正文')
+  return semanticBlocks
+}
+
+function layoutAnalysisKey(pageNumber: number, viewport: PageViewport): string {
+  return [pageNumber, viewport.width, viewport.height, window.devicePixelRatio || 1].join(':')
 }
 
 function refineFormulaCanvas(
@@ -194,6 +225,7 @@ export class PdfReaderController {
   private renderTask?: RenderTask
   private readonly layoutModel = new PdfLayoutModelClient()
   private readonly textLayoutCache = new Map<number, Promise<PdfRenderedPage>>()
+  private readonly preparedAnalyses = new Map<string, Promise<PdfLayoutAnalysis>>()
 
   get pageCount(): number {
     return this.document?.numPages ?? 0
@@ -274,24 +306,11 @@ export class PdfReaderController {
     let layoutError: string | undefined
     if (options.semanticLayout) {
       try {
-        const layoutCanvas = createLayoutCanvas(canvas, viewport.width, viewport.height)
-        const layoutContext = layoutCanvas.getContext('2d', { willReadFrequently: true })
-        if (!layoutContext) throw new Error('无法读取 PDF 页面像素')
-        const analysis = await this.layoutModel.analyze(
-          layoutContext.getImageData(0, 0, layoutCanvas.width, layoutCanvas.height),
-          new URL('/pdf-layout/', location.origin).toString(),
+        const analysis = await (
+          this.preparedAnalyses.get(layoutAnalysisKey(safePageNumber, viewport))
+          ?? this.analyzeLayout(readLayoutImage(canvas, viewport))
         )
-        const semanticBlocks = buildSemanticPdfBlocks(
-          spans,
-          analysis.regions,
-          viewport.width,
-          viewport.height,
-          `page-${safePageNumber}`,
-        )
-        const readableCharacters = semanticBlocks
-          .filter(block => ['heading', 'body', 'abstract', 'list-item', 'caption'].includes(block.kind))
-          .reduce((total, block) => total + block.text.replace(/\s/g, '').length, 0)
-        if (readableCharacters < 24) throw new Error('模型未识别到足够的可读正文')
+        const semanticBlocks = buildReadableSemanticBlocks(spans, analysis.regions, viewport, safePageNumber)
         blocks = await attachVisualCrops(page, semanticBlocks, viewport)
         layoutMode = 'semantic'
         layoutElapsedMs = analysis.elapsedMs
@@ -310,6 +329,46 @@ export class PdfReaderController {
       layoutMode,
       layoutElapsedMs,
       layoutError,
+    }
+  }
+
+  /**
+   * 在不影响当前画面的情况下解析一页，供提前翻译使用。
+   * 缩放和版面分析与 renderPage 保持一致，翻到该页时才能得到相同的文本块。
+   */
+  async preparePage(
+    pageNumber: number,
+    availableWidth: number,
+    options: PdfRenderOptions = {},
+  ): Promise<PdfRenderedPage> {
+    const document = this.document
+    if (!document) throw new PdfSourceError('LOAD_FAILED', 'No PDF is open')
+    const safePageNumber = Math.min(document.numPages, Math.max(1, Math.trunc(pageNumber)))
+    const page = await document.getPage(safePageNumber)
+    const baseViewport = page.getViewport({ scale: 1 })
+    const scale = Math.max(0.25, Math.min(4, availableWidth / baseViewport.width))
+    const viewport = page.getViewport({ scale })
+    const spans = await extractTextSpans(page, viewport, scale)
+
+    let blocks = buildPdfTextBlocks(spans, viewport.width, viewport.height)
+    let layoutMode: PdfRenderedPage['layoutMode'] = 'heuristic'
+    if (options.semanticLayout) {
+      try {
+        const analysis = await this.prepareAnalysis(page, viewport, safePageNumber)
+        blocks = buildReadableSemanticBlocks(spans, analysis.regions, viewport, safePageNumber)
+        layoutMode = 'semantic'
+      }
+      catch {
+        // 与 renderPage 一致：版面模型不可用时退回基础分析。
+      }
+    }
+    return {
+      pageNumber: safePageNumber,
+      pageCount: document.numPages,
+      width: viewport.width,
+      height: viewport.height,
+      blocks,
+      layoutMode,
     }
   }
 
@@ -399,10 +458,39 @@ export class PdfReaderController {
     this.outline = undefined
     this.layoutModel.destroy()
     this.textLayoutCache.clear()
+    this.preparedAnalyses.clear()
   }
 
   resetLayoutModel(): void {
     this.layoutModel.destroy()
+    this.preparedAnalyses.clear()
+  }
+
+  private analyzeLayout(image: ImageData): Promise<PdfLayoutAnalysis> {
+    return this.layoutModel.analyze(image, new URL('/pdf-layout/', location.origin).toString())
+  }
+
+  private prepareAnalysis(page: PDFPageProxy, viewport: PageViewport, pageNumber: number): Promise<PdfLayoutAnalysis> {
+    const key = layoutAnalysisKey(pageNumber, viewport)
+    const existing = this.preparedAnalyses.get(key)
+    if (existing) return existing
+
+    const analysis = (async () => {
+      const outputScale = window.devicePixelRatio || 1
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.floor(viewport.width * outputScale)
+      canvas.height = Math.floor(viewport.height * outputScale)
+      const context = canvas.getContext('2d', { alpha: false })
+      if (!context) throw new PdfSourceError('LOAD_FAILED', 'Canvas rendering is unavailable')
+      const transform = outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0]
+      await page.render({ canvas, canvasContext: context, viewport, transform }).promise
+      return this.analyzeLayout(readLayoutImage(canvas, viewport))
+    })()
+    this.preparedAnalyses.set(key, analysis)
+    void analysis.catch(() => {
+      if (this.preparedAnalyses.get(key) === analysis) this.preparedAnalyses.delete(key)
+    })
+    return analysis
   }
 
   private openData(data: Uint8Array): Promise<number> {

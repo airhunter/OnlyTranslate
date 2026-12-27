@@ -105,6 +105,15 @@
                 <input v-model.number="readingLayout.pageWidth" type="range" :min="layoutLimits.pageWidth.min" :max="layoutLimits.pageWidth.max" :step="layoutLimits.pageWidth.step" @change="savePdfReadingLayout(readingLayout)" />
                 <output>{{ readingLayout.pageWidth }}px</output>
               </label>
+              <label :title="t('pdf.prefetchHint')">
+                <span>{{ t('pdf.prefetch') }}</span>
+                <select v-model.number="readingLayout.prefetchPages" @change="savePdfReadingLayout(readingLayout)">
+                  <option :value="0">{{ t('pdf.prefetchOff') }}</option>
+                  <option :value="1">{{ t('pdf.prefetchOnePage') }}</option>
+                  <option :value="3">{{ t('pdf.prefetchThreePages') }}</option>
+                </select>
+              </label>
+              <p class="pdf-reading-settings__hint">{{ t('pdf.prefetchHint') }}</p>
             <button type="button" class="control-button" @click="resetReadingSettings">{{ t('pdf.resetReadingSettings') }}</button>
           </div>
         </details>
@@ -385,7 +394,7 @@ import {
   selectPdfReadingTranslationBlocks,
   selectPdfTranslationBlocksWithOptions,
 } from './overlay'
-import { downloadRemotePdf, PdfReaderController, PdfSourceError } from './readerController'
+import { downloadRemotePdf, PdfReaderController, PdfSourceError, type PdfRenderedPage } from './readerController'
 import { addPdfToLibrary } from './library'
 import { PdfTranslationCoordinator, type PdfTranslationStatus } from './translationCoordinator'
 import { getRequestedPdfBookId, getRequestedPdfSource } from './url'
@@ -547,11 +556,7 @@ const readingBlocks = computed(() => {
   if (layoutStatus.mode !== 'semantic') return overlayTranslationBlocks.value
   return selectPdfReadingBlocks(blocks.value) as PdfBlockView[]
 })
-const translationBlocks = computed(() => (
-  usesSemanticLayout.value && layoutStatus.mode === 'semantic'
-    ? selectPdfReadingTranslationBlocks(blocks.value)
-    : overlayTranslationBlocks.value
-) as PdfBlockView[])
+const translationBlocks = computed(() => selectTranslationBlocks(blocks.value, layoutStatus.mode) as PdfBlockView[])
 const translatedOverlayBlocks = computed(() => overlayTranslationBlocks.value.filter(block => block.translation))
 const translationStatus = reactive<PdfTranslationStatus>({ total: 0, completed: 0, failed: 0, running: false })
 let renderGeneration = 0
@@ -576,7 +581,15 @@ const coordinator = new PdfTranslationCoordinator({
     void nextTick(fitOverlayText)
   },
   onStatus: status => Object.assign(translationStatus, status),
+  getVariant: () => {
+    const { service, model, customModel, style, system_role, user_role, customProviders } = config.value
+    return JSON.stringify([
+      service, model?.[service], customModel?.[service], style, system_role?.[service], user_role?.[service],
+      customProviders?.find(provider => provider.id === service),
+    ])
+  },
 })
+let prefetchRun = 0
 
 function clearLibraryNotice(): void {
   if (libraryNoticeTimer !== undefined) window.clearTimeout(libraryNoticeTimer)
@@ -602,7 +615,7 @@ function resetThumbnails(): void {
 
 function resetOutline(): void {
   renderGeneration += 1
-  coordinator.cancel()
+  coordinator.reset()
   outlineDocumentGeneration += 1
   outlineNavigationGeneration += 1
   outlineItems.value = []
@@ -899,6 +912,37 @@ function renderCurrentPage(): Promise<boolean> {
   return currentPageRender
 }
 
+function pageRenderWidth(): number {
+  const fallbackPanelWidth = Math.min(720, Math.max(420, window.innerWidth * 0.42))
+  const fitWidth = Math.max(240, (originalPanel.value?.clientWidth || fallbackPanelWidth) - 42)
+  return fitWidth * originalZoom.value
+}
+
+async function loadContinuousBlocks(rendered: PdfRenderedPage): Promise<PdfContinuousBlock[]> {
+  const [previousPage, nextPage] = await Promise.all([
+    rendered.pageNumber > 1
+      ? controller.extractPage(rendered.pageNumber - 1).catch(() => undefined)
+      : undefined,
+    rendered.pageNumber < rendered.pageCount
+      ? controller.extractPage(rendered.pageNumber + 1).catch(() => undefined)
+      : undefined,
+  ])
+  return addCrossPageContext(rendered.blocks, previousPage?.blocks, nextPage?.blocks)
+}
+
+function selectTranslationBlocks(
+  pageBlocks: PdfContinuousBlock[],
+  layoutMode: PdfRenderedPage['layoutMode'],
+): PdfContinuousBlock[] {
+  return usesSemanticLayout.value && layoutMode === 'semantic'
+    ? selectPdfReadingTranslationBlocks(pageBlocks)
+    : selectPdfTranslationBlocksWithOptions(pageBlocks, { semanticLayout: layoutMode === 'semantic' })
+}
+
+function pageTranslationContext(page: number): string {
+  return `${documentTitle.value} · ${t('pdf.pageContext', { page })}`
+}
+
 async function renderPageContent(): Promise<boolean> {
   cancelOriginalZoomRender()
   const generation = ++renderGeneration
@@ -906,26 +950,16 @@ async function renderPageContent(): Promise<boolean> {
   if (generation !== renderGeneration || !canvas.value || !originalPanel.value) return false
   loadingPage.value = true
   translationNotice.value = ''
-  coordinator.cancel()
+  if (shouldTranslatePdfMode(displayMode.value)) coordinator.leavePage(pageTranslationContext(pageNumber.value))
+  else coordinator.cancel()
   blocks.value = []
   try {
-    const fallbackPanelWidth = Math.min(720, Math.max(420, window.innerWidth * 0.42))
-    const fitWidth = Math.max(240, (originalPanel.value.clientWidth || fallbackPanelWidth) - 42)
-    const availableWidth = fitWidth * originalZoom.value
-    const rendered = await controller.renderPage(pageNumber.value, canvas.value, availableWidth, {
+    const rendered = await controller.renderPage(pageNumber.value, canvas.value, pageRenderWidth(), {
       semanticLayout: usesInstalledSemanticLayout.value,
     })
     if (generation !== renderGeneration) return false
-    const [previousPage, nextPage] = await Promise.all([
-      rendered.pageNumber > 1
-        ? controller.extractPage(rendered.pageNumber - 1).catch(() => undefined)
-        : undefined,
-      rendered.pageNumber < rendered.pageCount
-        ? controller.extractPage(rendered.pageNumber + 1).catch(() => undefined)
-        : undefined,
-    ])
+    const continuousBlocks = await loadContinuousBlocks(rendered)
     if (generation !== renderGeneration) return false
-    const continuousBlocks = addCrossPageContext(rendered.blocks, previousPage?.blocks, nextPage?.blocks)
     pageNumber.value = rendered.pageNumber
     pageCount.value = rendered.pageCount
     renderedWidth.value = rendered.width
@@ -1018,8 +1052,43 @@ async function startTranslation(): Promise<void> {
     translationNotice.value = t('pdf.serviceNotConfigured')
     return
   }
-  const context = `${documentTitle.value} · ${t('pdf.pageContext', { page: pageNumber.value })}`
-  await coordinator.start(translationBlocks.value, context, sourceUrl.value)
+  const generation = renderGeneration
+  await coordinator.start(translationBlocks.value, pageTranslationContext(pageNumber.value), sourceUrl.value)
+  if (generation === renderGeneration) void prefetchFollowingPages()
+}
+
+/** 当前页译完后，由近到远逐页提前翻译；翻页、换文档、关闭翻译或整页失败时停止。 */
+async function prefetchFollowingPages(): Promise<void> {
+  // 当前页一段都没译成时，多半是服务或额度问题，不再继续发送请求。
+  if (translationStatus.running || (translationStatus.total > 0 && !translationStatus.completed)) return
+  const run = ++prefetchRun
+  const generation = renderGeneration
+  const currentPage = pageNumber.value
+  const isActive = () => run === prefetchRun
+    && generation === renderGeneration
+    && shouldTranslatePdfMode(displayMode.value)
+    && Boolean(config.value.on)
+    && isServiceConfigured(config.value.service, config.value)
+  try {
+    for (let offset = 1; isActive() && offset <= readingLayout.prefetchPages; offset += 1) {
+      const page = currentPage + offset
+      if (page > pageCount.value) return
+      const prepared = await controller.preparePage(page, pageRenderWidth(), {
+        semanticLayout: usesInstalledSemanticLayout.value,
+      })
+      const pageBlocks = await loadContinuousBlocks(prepared)
+      if (!isActive() || offset > readingLayout.prefetchPages) return
+      const succeeded = await coordinator.prefetch(
+        selectTranslationBlocks(pageBlocks, prepared.layoutMode),
+        pageTranslationContext(page),
+        sourceUrl.value,
+      )
+      if (!succeeded) return
+    }
+  }
+  catch {
+    // 提前翻译失败不打扰阅读，翻到该页时会按正常流程重新解析和翻译。
+  }
 }
 
 function overlayFontSize(block: PdfBlockView): number {
@@ -1454,7 +1523,13 @@ onMounted(async () => {
   window.addEventListener('pagehide', savePdfProgressImmediately)
 })
 
+watch(() => readingLayout.prefetchPages, (pages, previousPages) => {
+  if (pages < previousPages) coordinator.cancelPrefetch()
+  if (pages && pageCount.value && !loadingPage.value && shouldTranslatePdfMode(displayMode.value)) void prefetchFollowingPages()
+})
+
 watch(displayMode, async (nextMode, previousMode) => {
+  if (!shouldTranslatePdfMode(nextMode)) coordinator.cancelPrefetch()
   if (!pageCount.value || loadingPage.value) return
   const semanticBoundaryChanged = isSemanticMode(nextMode) !== isSemanticMode(previousMode)
   const generation = outlineNavigationGeneration
