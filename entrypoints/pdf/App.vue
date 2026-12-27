@@ -1,7 +1,22 @@
 <template>
-  <main class="pdf-shell" :data-display="displayMode" :data-preview="previewOpen" :data-navigation-open="navigationOpen" :style="readerStyle">
+  <main class="pdf-shell" :data-display="displayMode" :data-preview="previewOpen" :data-navigation-open="navigationOpen" :data-navigation-collapsed="sidebarHidden" :style="readerStyle">
     <header class="reader-toolbar pdf-reader-toolbar">
       <button class="icon-button" :aria-label="t('ebook.backToLibrary')" @click="openLibrary">←</button>
+      <button
+        v-if="pageCount"
+        type="button"
+        class="icon-button pdf-navigation-toggle"
+        :title="t(navigationVisible ? 'pdf.hideNavigation' : 'pdf.showNavigation')"
+        :aria-label="t('pdf.pageNavigation')"
+        :aria-expanded="navigationVisible"
+        aria-controls="pdf-navigation"
+        @click="toggleNavigation"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+          <path d="M9.5 4.5v15" />
+        </svg>
+      </button>
       <div class="pdf-file-mark" aria-hidden="true">PDF</div>
       <div class="reader-title pdf-reader-title">
         <strong>{{ documentTitle }}</strong>
@@ -16,9 +31,6 @@
       </div>
 
       <div class="toolbar-controls pdf-toolbar-controls">
-        <button v-if="pageCount" class="control-button pdf-navigation-toggle" :aria-expanded="navigationOpen" aria-controls="pdf-navigation" @click="navigationOpen = !navigationOpen">
-          {{ t('pdf.pageNavigation') }}
-        </button>
         <button
           v-if="pageCount && !libraryBook"
           class="library-button library-button--add"
@@ -68,12 +80,34 @@
           >{{ t('ebook.displayOriginal') }}</button>
         </div>
         <button class="control-button" @click="cycleTheme">{{ t('ebook.theme') }} · {{ themeLabel }}</button>
-        <label>{{ t('ebook.fontSize') }}
-          <input v-model.number="readerSettings.fontScale" type="range" min="70" max="180" step="5" @change="savePdfReaderSettings" />
-        </label>
-        <label>{{ t('ebook.lineHeight') }}
-          <input v-model.number="readerSettings.lineHeight" type="range" min="1.2" max="2.6" step="0.1" @change="savePdfReaderSettings" />
-        </label>
+        <details v-if="pageCount" class="pdf-reading-settings">
+          <summary class="control-button" :title="t('pdf.readingSettings')" :aria-label="t('pdf.readingSettings')">
+            <b aria-hidden="true">Aa</b><span>{{ t('pdf.readingSettings') }}</span>
+          </summary>
+          <div class="pdf-reading-settings__panel">
+              <label>
+                <span>{{ t('ebook.fontSize') }}</span>
+                <input v-model.number="readerSettings.fontScale" type="range" min="70" max="180" step="5" @change="savePdfReaderSettings" />
+                <output>{{ readerSettings.fontScale }}%</output>
+              </label>
+              <label>
+                <span>{{ t('pdf.lineSpacing') }}</span>
+                <input v-model.number="readerSettings.lineHeight" type="range" min="1.2" max="2.6" step="0.1" @change="savePdfReaderSettings" />
+                <output>{{ readerSettings.lineHeight.toFixed(1) }}</output>
+              </label>
+              <label>
+                <span>{{ t('pdf.paragraphSpacing') }}</span>
+                <input v-model.number="readingLayout.paragraphGap" type="range" :min="layoutLimits.paragraphGap.min" :max="layoutLimits.paragraphGap.max" :step="layoutLimits.paragraphGap.step" @change="savePdfReadingLayout(readingLayout)" />
+                <output>{{ readingLayout.paragraphGap }}px</output>
+              </label>
+              <label>
+                <span>{{ t('pdf.pageWidth') }}</span>
+                <input v-model.number="readingLayout.pageWidth" type="range" :min="layoutLimits.pageWidth.min" :max="layoutLimits.pageWidth.max" :step="layoutLimits.pageWidth.step" @change="savePdfReadingLayout(readingLayout)" />
+                <output>{{ readingLayout.pageWidth }}px</output>
+              </label>
+            <button type="button" class="control-button" @click="resetReadingSettings">{{ t('pdf.resetReadingSettings') }}</button>
+          </div>
+        </details>
         <details class="reader-shortcuts">
           <summary class="icon-button reader-shortcuts__trigger" :title="t('ebook.keyboardShortcuts')" :aria-label="t('ebook.keyboardShortcuts')">
             <svg class="reader-shortcuts__icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -337,8 +371,14 @@ import { getEbookPageUrl } from '@/entrypoints/ebook/url'
 import { downloadOriginalBook } from '@/entrypoints/ebook/export'
 import { loadReaderSettings, saveReaderSettings } from '@/entrypoints/ebook/settings'
 import type { EbookDisplayMode, EbookReaderSettings, EbookRecord } from '@/entrypoints/ebook/types'
-import { getEbookFormat } from '@/entrypoints/ebook/types'
+import { DEFAULT_READER_SETTINGS, getEbookFormat } from '@/entrypoints/ebook/types'
 import { resolveReaderKeyboardAction } from '@/entrypoints/utils/readerKeyboard'
+import {
+  DEFAULT_PDF_READING_LAYOUT,
+  loadPdfReadingLayout,
+  PDF_READING_LAYOUT_LIMITS as layoutLimits,
+  savePdfReadingLayout,
+} from './settings'
 import { addCrossPageContext, type PdfContinuousBlock } from './pageContinuity'
 import {
   selectPdfReadingBlocks,
@@ -405,13 +445,20 @@ const readerSettings = reactive<Pick<EbookReaderSettings, 'fontScale' | 'lineHei
   fontScale: 100,
   lineHeight: 1.7,
 })
+const readingLayout = reactive({ ...DEFAULT_PDF_READING_LAYOUT })
 const loadingDocument = ref(false)
 const loadingPage = ref(false)
 const errorMessage = ref('')
 const pageNumber = ref(1)
 const pageCount = ref(0)
 const navigationTab = ref<'outline' | 'pages'>('pages')
+// 窄屏下侧栏是默认关闭的浮层，宽屏下是默认展开的固定栏；两者都只在本次阅读中有效。
+const narrowScreen = window.matchMedia('(max-width: 860px)')
+const isNarrowScreen = ref(narrowScreen.matches)
 const navigationOpen = ref(false)
+const navigationCollapsed = ref(false)
+const sidebarHidden = computed(() => !isNarrowScreen.value && navigationCollapsed.value)
+const navigationVisible = computed(() => isNarrowScreen.value ? navigationOpen.value : !navigationCollapsed.value)
 const outlineItems = ref<PdfOutlineItem[]>([])
 const loadingOutline = ref(false)
 const outlineError = ref('')
@@ -482,7 +529,9 @@ const readerStyle = computed(() => ({
   '--reader-font-scale': String(readerSettings.fontScale / 100),
   '--reader-line-height': String(readerSettings.lineHeight),
   '--pdf-original-panel-width': originalPaneWidth.value ? `${originalPaneWidth.value}px` : '40%',
-  '--pdf-navigation-width': '280px',
+  '--pdf-navigation-width': sidebarHidden.value ? '0px' : '280px',
+  '--pdf-paragraph-gap': `${readingLayout.paragraphGap}px`,
+  '--pdf-reading-width': `${readingLayout.pageWidth}px`,
 }))
 const readingProgressPercent = computed(() => pageCount.value
   ? Math.round(pageNumber.value / pageCount.value * 100)
@@ -565,6 +614,22 @@ function resetOutline(): void {
   navigationTab.value = 'pages'
   navigationTabChosen = false
   navigationOpen.value = false
+  navigationCollapsed.value = false
+}
+
+function updateNarrowScreen(): void {
+  isNarrowScreen.value = narrowScreen.matches
+}
+
+async function toggleNavigation(): Promise<void> {
+  if (isNarrowScreen.value) {
+    navigationOpen.value = !navigationOpen.value
+    return
+  }
+  navigationCollapsed.value = !navigationCollapsed.value
+  await nextTick()
+  // 仅原文模式的原页按可用宽度绘制，侧栏变化后需要重绘。
+  if (displayMode.value === 'original' && !loadingPage.value) await renderCurrentPage()
 }
 
 function selectNavigationTab(tab: 'outline' | 'pages'): void {
@@ -1223,6 +1288,14 @@ function cycleTheme(): void {
   config.value.theme = themes[(current + 1) % themes.length]
 }
 
+function resetReadingSettings(): void {
+  readerSettings.fontScale = DEFAULT_READER_SETTINGS.fontScale
+  readerSettings.lineHeight = DEFAULT_READER_SETTINGS.lineHeight
+  Object.assign(readingLayout, DEFAULT_PDF_READING_LAYOUT)
+  void savePdfReaderSettings()
+  void savePdfReadingLayout(readingLayout)
+}
+
 async function savePdfReaderSettings(): Promise<void> {
   const sharedDisplayMode: EbookDisplayMode = displayMode.value === 'original'
     ? 'original'
@@ -1353,6 +1426,7 @@ function formatSourceError(error: unknown): string {
 }
 
 onMounted(async () => {
+  narrowScreen.addEventListener('change', updateNarrowScreen)
   await loadConfig()
   locale.value = resolveLocale(config.value.uiLocale || 'auto')
   try {
@@ -1364,6 +1438,7 @@ onMounted(async () => {
   const sharedReaderSettings = await loadReaderSettings()
   readerSettings.fontScale = sharedReaderSettings.fontScale
   readerSettings.lineHeight = sharedReaderSettings.lineHeight
+  Object.assign(readingLayout, await loadPdfReadingLayout())
   displayMode.value = sharedReaderSettings.displayMode === 'original'
     ? 'original'
     : sharedReaderSettings.displayMode === 'translation'
@@ -1417,6 +1492,7 @@ onBeforeUnmount(() => {
   controller.close()
   pdfLayoutModelStore.close()
   repository.close()
+  narrowScreen.removeEventListener('change', updateNarrowScreen)
   window.removeEventListener('keydown', handleReaderKeyDown)
   window.removeEventListener('pagehide', savePdfProgressImmediately)
 })

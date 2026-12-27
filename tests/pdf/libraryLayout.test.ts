@@ -32,7 +32,7 @@ describe('PDF library layout', () => {
     expect(pdfTemplate).toContain('loadReaderSettings()');
     expect(pdfTemplate).toContain('saveReaderSettings({');
     expect(pdfTemplate).toContain("t('ebook.fontSize')");
-    expect(pdfTemplate).toContain("t('ebook.lineHeight')");
+    expect(pdfTemplate).toContain("t('pdf.lineSpacing')");
     expect(pdfTemplate).toContain('class="reader-progress pdf-reader-progress"');
     expect(pdfTemplate).not.toContain('printCurrentPage');
     expect(pdfTemplate).not.toContain("t('pdf.printPage')");

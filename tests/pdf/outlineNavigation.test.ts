@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   uiLocale: 'zh-CN',
   getOutline: vi.fn(), resolveOutlineTarget: vi.fn(), renderPage: vi.fn(),
   findBookBySourceUrl: vi.fn(), saveProgress: vi.fn(),
+  saveReaderSettings: vi.fn(async () => {}), storage: { getItem: vi.fn(), setItem: vi.fn(async () => {}) },
 }))
 vi.mock('webextension-polyfill', () => ({ default: { runtime: { getURL: (path: string) => `chrome-extension://test/${path}` } } }))
 vi.mock('@/composables/useConfig', () => ({ useConfig: () => ({ config: ref({ on: false, theme: 'light', uiLocale: mocks.uiLocale }), loadConfig: async () => {} }) }))
@@ -18,8 +19,9 @@ vi.mock('@/entrypoints/utils/option', () => ({ isServiceConfigured: () => false 
 vi.mock('@/entrypoints/ebook/export', () => ({ downloadOriginalBook: vi.fn() }))
 vi.mock('@/entrypoints/ebook/settings', () => ({
   loadReaderSettings: async () => ({ fontScale: 100, lineHeight: 1.7, displayMode: 'bilingual' }),
-  saveReaderSettings: async () => {},
+  saveReaderSettings: mocks.saveReaderSettings,
 }))
+vi.mock('@wxt-dev/storage', () => ({ storage: mocks.storage }))
 vi.mock('@/entrypoints/ebook/repository', () => ({ EbookRepository: class {
   findBookBySourceUrl = mocks.findBookBySourceUrl
   saveProgress = mocks.saveProgress
@@ -115,6 +117,45 @@ describe('PDF reader outline navigation', () => {
     expect(app.get('.pdf-block--active').attributes('data-reading-block-id')).toBe('page-2-1')
     expect(app.get('[aria-current="location"]').text()).toBe('Section B')
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' })
+  })
+
+  it('collapses the sidebar for the current document only', async () => {
+    const app = await openApp()
+    const shell = app.get('.pdf-shell')
+    const width = () => (shell.element as HTMLElement).style.getPropertyValue('--pdf-navigation-width')
+    const toggle = app.get('.pdf-navigation-toggle')
+    const renders = mocks.renderPage.mock.calls.length
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(width()).toBe('0px')
+    expect(shell.attributes('data-navigation-collapsed')).toBe('true')
+    expect(toggle.attributes()).toMatchObject({ 'aria-expanded': 'false', title: '展开侧栏' })
+    expect(mocks.renderPage).toHaveBeenCalledTimes(renders)
+    expect(mocks.storage.setItem).not.toHaveBeenCalled()
+
+    await openAnotherFile(app)
+    expect(width()).toBe('280px')
+  })
+
+  it('restores, saves and resets the reading layout', async () => {
+    mocks.storage.getItem.mockResolvedValueOnce({ paragraphGap: 30, pageWidth: 1000 })
+    const app = await openApp()
+    const style = (app.get('.pdf-shell').element as HTMLElement).style
+    expect(style.getPropertyValue('--pdf-paragraph-gap')).toBe('30px')
+    expect(style.getPropertyValue('--pdf-reading-width')).toBe('1000px')
+
+    const gap = app.findAll('.pdf-reading-settings input')[2]
+    await gap.setValue('8')
+    await gap.trigger('change')
+    expect(style.getPropertyValue('--pdf-paragraph-gap')).toBe('8px')
+    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 8, pageWidth: 1000 })
+
+    await app.get('.pdf-reading-settings__panel button').trigger('click')
+    expect(style.getPropertyValue('--pdf-paragraph-gap')).toBe('18px')
+    expect(style.getPropertyValue('--pdf-reading-width')).toBe('820px')
+    expect(mocks.storage.setItem).toHaveBeenLastCalledWith('local:pdf-reading-layout', { paragraphGap: 18, pageWidth: 820 })
+    expect(mocks.saveReaderSettings).toHaveBeenLastCalledWith(expect.objectContaining({ fontScale: 100, lineHeight: 1.7 }))
   })
 
   it('keeps the same sidebar width when switching between Contents and Pages', async () => {
@@ -216,6 +257,9 @@ describe('PDF reader outline navigation', () => {
   })
 
   it('closes compact navigation after selecting a section', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+    } as unknown as MediaQueryList)
     const app = await openApp()
     await app.get('.pdf-navigation-toggle').trigger('click')
     expect(app.get('.pdf-shell').attributes('data-navigation-open')).toBe('true')
