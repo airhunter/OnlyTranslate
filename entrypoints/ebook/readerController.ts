@@ -14,7 +14,7 @@ import {
   type Bookmark,
   type EbookImportMetadata,
   type EbookReaderSettings,
-  type EbookReadingLayout,
+  type EbookPageLayout,
   type EbookRecord,
   type ReadingState,
 } from './types';
@@ -56,6 +56,7 @@ interface RenderedSection {
   href?: string;
   prev?: () => RenderedSection | undefined;
   next?: () => RenderedSection | undefined;
+  render?: (request: (path: string) => Promise<object>) => Promise<string>;
 }
 
 /** epub.js 未公开类型的部分，仅用于在不重新加载章节的情况下更新尺寸。 */
@@ -212,7 +213,7 @@ export class EbookReaderController {
   private resizeObserver?: ResizeObserver;
   private restoringLayout = false;
   private theme: 'light' | 'dark' = 'light';
-  private readingLayout: EbookReadingLayout = { ...DEFAULT_EBOOK_READING_LAYOUT };
+  private readingLayout: EbookPageLayout = { ...DEFAULT_EBOOK_READING_LAYOUT };
   private container?: HTMLElement;
   private sectionCount = 1;
   private readonly keyboardDocuments = new Set<Document>();
@@ -227,7 +228,7 @@ export class EbookReaderController {
     progress: ReadingState | undefined,
     settings: EbookReaderSettings,
     theme: 'light' | 'dark',
-    readingLayout: EbookReadingLayout = DEFAULT_EBOOK_READING_LAYOUT,
+    readingLayout: EbookPageLayout = DEFAULT_EBOOK_READING_LAYOUT,
   ): Promise<NavItem[]> {
     this.close();
     this.container = container;
@@ -365,6 +366,24 @@ export class EbookReaderController {
     return true;
   }
 
+  /** 当前章节已读到的比例；内容不足一屏时为 1。 */
+  getChapterReadRatio(): number {
+    const container = this.scrollContainer;
+    if (!container || container.scrollHeight <= 0) return 0;
+    return Math.min(1, (container.scrollTop + container.clientHeight) / container.scrollHeight);
+  }
+
+  /** 在后台读取下一章，不影响当前画面。内容处理与正式打开时一致，译文才能直接沿用。 */
+  async loadNextChapter(): Promise<{ document: Document; href: string } | undefined> {
+    const book = this.book;
+    const next = this.currentSection?.next?.();
+    if (!book || !next?.href || !next.render) return undefined;
+    const html = await next.render(book.load.bind(book));
+    if (this.book !== book) return undefined;
+    // epub.js 通过 srcdoc 显示章节，浏览器按 HTML 解析，这里保持一致。
+    return { document: new DOMParser().parseFromString(html, 'text/html'), href: next.href };
+  }
+
   scrollByViewport(direction: -1 | 1): boolean {
     const container = this.scrollContainer;
     if (!container || container.clientHeight <= 0) return false;
@@ -414,7 +433,7 @@ export class EbookReaderController {
 
   async applySettings(
     settings: EbookReaderSettings,
-    readingLayout: EbookReadingLayout = this.readingLayout,
+    readingLayout: EbookPageLayout = this.readingLayout,
   ): Promise<void> {
     const cfi = this.getCurrentLocation()?.cfi;
     this.readingLayout = { ...readingLayout };

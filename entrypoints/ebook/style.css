@@ -113,9 +113,13 @@ h1 { margin: 0; font-size: clamp(30px, 4vw, 46px); letter-spacing: -.035em; }
 .reader-settings__panel label { display: grid; grid-template-columns: 84px minmax(0, 1fr) 50px; align-items: center; gap: 10px; font-size: 12px; }
 .reader-settings__panel input { width: 100%; min-width: 0; margin: 0; accent-color: #3975d7; }
 .reader-settings__panel output { color: #656b75; text-align: right; font-variant-numeric: tabular-nums; }
+.reader-settings__panel select { grid-column: 2 / -1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid #d8dde6; border-radius: 8px; background: #fff; color: inherit; font: inherit; }
+.reader-settings__hint { margin: -6px 0 0; color: #656b75; font-size: 11px; line-height: 1.5; }
 .reader-settings__panel .control-button { justify-self: end; }
 .dark .reader-settings__panel { border-color: #3a3f47; background: rgb(29 33 40 / 98%); color: #e6e8ec; box-shadow: 0 16px 42px rgb(0 0 0 / 32%); }
-.dark .reader-settings__panel output { color: #b0b5be; }
+.dark .reader-settings__panel output,
+.dark .reader-settings__hint { color: #b0b5be; }
+.dark .reader-settings__panel select { border-color: #3a3f47; background: #252a32; }
 .reader-shortcuts { position: relative; }
 .reader-shortcuts__trigger { list-style: none; user-select: none; }
 .reader-shortcuts__trigger::-webkit-details-marker { display: none; }

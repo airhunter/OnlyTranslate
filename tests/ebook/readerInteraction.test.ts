@@ -139,6 +139,28 @@ describe('ebook reader interactions', () => {
     expect(scrollContainer.scrollTop).toBe(400);
   });
 
+  it('reads the next chapter in the background without displaying it', async () => {
+    const display = vi.fn();
+    const render = vi.fn(async () => '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Next <em>chapter</em></p></body></html>');
+    const book = { load: vi.fn() };
+    const controller = new EbookReaderController();
+    Object.assign(controller, {
+      book,
+      rendition: { display },
+      currentSection: { href: 'a', next: () => ({ href: 'b', render }) },
+      scrollContainer: { scrollTop: 100, clientHeight: 400, scrollHeight: 1000 },
+    });
+
+    expect(controller.getChapterReadRatio()).toBe(0.5);
+    const chapter = await controller.loadNextChapter();
+    expect(chapter?.href).toBe('b');
+    expect(chapter?.document.querySelector('p')?.innerHTML).toBe('Next <em>chapter</em>');
+    expect(display).not.toHaveBeenCalled();
+
+    Object.assign(controller, { currentSection: { href: 'b', next: () => undefined } });
+    await expect(controller.loadNextChapter()).resolves.toBeUndefined();
+  });
+
   it('forwards keyboard events from EPUB documents and removes the listener on close', () => {
     const onKeyDown = vi.fn();
     const controller = new EbookReaderController({ onKeyDown });

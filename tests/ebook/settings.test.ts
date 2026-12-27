@@ -45,17 +45,17 @@ describe('ebook reader settings', () => {
   });
 
   it.each([
-    [null, { paragraphGap: null, pageWidth: null }],
-    [{ paragraphGap: 0, pageWidth: 760 }, { paragraphGap: 0, pageWidth: 760 }],
-    [{ paragraphGap: 900, pageWidth: 10 }, { paragraphGap: 48, pageWidth: 560 }],
-    [{ paragraphGap: 'wide', pageWidth: NaN }, { paragraphGap: null, pageWidth: null }],
+    [null, { paragraphGap: null, pageWidth: null, prefetchNextChapter: true }],
+    [{ paragraphGap: 0, pageWidth: 760, prefetchNextChapter: false }, { paragraphGap: 0, pageWidth: 760, prefetchNextChapter: false }],
+    [{ paragraphGap: 900, pageWidth: 10 }, { paragraphGap: 48, pageWidth: 560, prefetchNextChapter: true }],
+    [{ paragraphGap: 'wide', pageWidth: NaN, prefetchNextChapter: 'no' }, { paragraphGap: null, pageWidth: null, prefetchNextChapter: true }],
   ])('loads the EPUB layout %j safely', async (stored, expected) => {
     getItem.mockResolvedValue(stored);
     await expect(loadEbookReadingLayout()).resolves.toEqual(expected);
   });
 
   it('stores the EPUB layout separately from the PDF layout and shared settings', async () => {
-    await saveEbookReadingLayout({ paragraphGap: 12, pageWidth: null });
-    expect(setItem).toHaveBeenCalledWith('local:ebook-reading-layout', { paragraphGap: 12, pageWidth: null });
+    await saveEbookReadingLayout({ paragraphGap: 12, pageWidth: null, prefetchNextChapter: false });
+    expect(setItem).toHaveBeenCalledWith('local:ebook-reading-layout', { paragraphGap: 12, pageWidth: null, prefetchNextChapter: false });
   });
 });

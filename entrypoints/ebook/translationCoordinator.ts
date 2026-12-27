@@ -40,6 +40,13 @@ interface CoordinatorOptions {
   onStatus?: (status: EbookTranslationStatus) => void;
   captureLocation?: () => string | undefined;
   restoreLocation?: (cfi: string) => Promise<void> | void;
+  /** 服务、模型、语言等会影响译文的配置标识；变化后不再使用此前提前译好的内容。 */
+  getVariant?: () => string;
+}
+
+interface UnitTranslation {
+  translated: string;
+  cacheOrigin: string;
 }
 
 export type EbookRetranslationResult = 'success' | 'failed' | 'cancelled' | 'empty';
@@ -63,14 +70,24 @@ export class EbookTranslationCoordinator {
   private readonly translate: Translate;
   private readonly cacheTranslation: (origin: string, result: string, context: TranslationPromptContext) => void;
   private diagnosticContext?: TranslationDiagnosticContext;
+  private chapterHref?: string;
+  private prefetchHref?: string;
+  // 保存进行中和已完成的提前翻译：换到该章时直接接上，关闭翻译缓存的用户也不会重复请求。
+  private readonly prefetched = new Map<string, Promise<UnitTranslation>>();
+  private readonly pendingPrefetchKeys = new Set<string>();
 
   constructor(private readonly options: CoordinatorOptions = {}) {
     this.translate = options.translate ?? translateText;
     this.cacheTranslation = options.cacheTranslation ?? cacheTranslationResult;
   }
 
-  async start(document: Document, context: TranslationPromptContext, displayMode: EbookDisplayMode): Promise<void> {
-    this.cancel();
+  async start(
+    document: Document,
+    context: TranslationPromptContext,
+    displayMode: EbookDisplayMode,
+    chapterHref?: string,
+  ): Promise<void> {
+    this.enterChapter(chapterHref);
     const generation = this.generation;
     this.document = document;
     this.context = context;
@@ -149,16 +166,91 @@ export class EbookTranslationCoordinator {
     return 'success';
   }
 
+  /** 在后台翻译尚未打开的章节，不影响当前章节的译文和进度。 */
+  async prefetch(document: Document, context: TranslationPromptContext, chapterHref: string): Promise<void> {
+    this.prefetchHref = chapterHref;
+    const diagnostics: TranslationDiagnosticContext = {
+      sessionId: createTranslationDiagnosticId('ebook'),
+      scene: 'ebook',
+      startedAt: Date.now(),
+    };
+    await Promise.allSettled(collectEbookTranslationUnits(document).map(unit => {
+      const key = this.prefetchKey(unit, context);
+      const existing = this.prefetched.get(key);
+      if (existing) return existing;
+      const translation = this.requestTranslation(unit, true, { context, diagnostics, priority: 'background' });
+      this.prefetched.set(key, translation);
+      this.pendingPrefetchKeys.add(key);
+      translation.then(() => {
+        if (this.prefetched.get(key) === translation) this.pendingPrefetchKeys.delete(key);
+      }, () => {
+        if (this.prefetched.get(key) !== translation) return;
+        this.pendingPrefetchKeys.delete(key);
+        this.prefetched.delete(key);
+      });
+      return translation;
+    }));
+  }
+
+  /** 该章是否已经提前翻译过，或正在提前翻译。 */
+  hasPrefetched(chapterHref: string): boolean {
+    return this.prefetchHref === chapterHref;
+  }
+
+  /** 只停止提前翻译，不打断正在翻译的当前章节。 */
+  cancelPrefetch(): void {
+    if (!this.status.running) this.cancel();
+  }
+
+  /** 关闭图书时使用：连同已提前译好的内容一起丢弃。 */
+  reset(): void {
+    this.cancel();
+    this.chapterHref = undefined;
+    this.prefetched.clear();
+  }
+
+  /** 进入正在提前翻译的章节，或重新显示当前章节时，保留这些请求；否则取消全部。 */
+  private enterChapter(chapterHref: string | undefined): void {
+    const isPrefetched = Boolean(chapterHref) && chapterHref === this.prefetchHref;
+    const isSameChapter = Boolean(chapterHref) && chapterHref === this.chapterHref;
+    if (this.status.running || (!isPrefetched && !isSameChapter)) {
+      this.cancel();
+    } else {
+      this.generation += 1;
+      this.clearInsertions();
+      if (isPrefetched) this.prefetchHref = undefined;
+    }
+    this.chapterHref = chapterHref;
+  }
+
+  private prefetchKey(unit: EbookTranslationUnit, context: TranslationPromptContext): string {
+    return JSON.stringify([
+      this.options.getVariant?.() ?? '',
+      context,
+      unit.sourceHtml,
+      unit.sourceText,
+      Array.from(unit.placeholders),
+    ]);
+  }
+
   cancel(): void {
     this.generation += 1;
+    this.prefetchHref = undefined;
+    // 清空队列后，排队中的请求不会再有结果，不能留给之后的章节等待。
+    this.pendingPrefetchKeys.forEach(key => this.prefetched.delete(key));
+    this.pendingPrefetchKeys.clear();
     cancelAllTranslations();
-    if (this.insertionTimer) clearTimeout(this.insertionTimer);
-    this.insertionTimer = undefined;
-    this.pendingInsertions = [];
+    this.clearInsertions();
     if (this.status.running) {
       this.status.running = false;
       this.emitStatus();
     }
+  }
+
+  private clearInsertions(): void {
+    if (this.insertionTimer) clearTimeout(this.insertionTimer);
+    this.insertionTimer = undefined;
+    this.pendingInsertions = [];
   }
 
   async retryFailed(): Promise<void> {
@@ -181,8 +273,15 @@ export class EbookTranslationCoordinator {
 
   private async translateUnit(unit: EbookTranslationUnit, generation: number): Promise<void> {
     try {
-      const { translated } = await this.requestTranslation(unit, true);
+      const key = this.prefetchKey(unit, this.context);
+      const prefetched = this.prefetched.get(key);
+      let result = prefetched ? await prefetched.catch(() => undefined) : undefined;
       if (generation !== this.generation) return;
+      // 用过即删，之后「重新翻译本章」的新译文不会被旧结果盖掉。
+      if (result) this.prefetched.delete(key);
+      result ??= await this.requestTranslation(unit, true);
+      if (generation !== this.generation) return;
+      const { translated } = result;
       this.queueInsertion(() => insertEbookTranslation(unit, translated));
       this.status.completed += 1;
       this.emitStatus();
@@ -197,19 +296,28 @@ export class EbookTranslationCoordinator {
   private async requestTranslation(
     unit: EbookTranslationUnit,
     useCache: boolean,
-  ): Promise<{ translated: string; cacheOrigin: string }> {
-    const priority: TranslationPriority = isUnitVisible(unit) ? 'high' : 'background';
+    request: {
+      context: TranslationPromptContext;
+      diagnostics?: TranslationDiagnosticContext;
+      priority: TranslationPriority;
+    } = {
+      context: this.context,
+      diagnostics: this.diagnosticContext,
+      priority: isUnitVisible(unit) ? 'high' : 'background',
+    },
+  ): Promise<UnitTranslation> {
+    const { context, diagnostics, priority } = request;
     const translateOptions = {
       allowBatch: true as const,
       priority,
-      diagnostics: this.diagnosticContext,
+      diagnostics,
       ...(useCache ? {} : { useCache: false }),
     };
     let cacheOrigin = unit.sourceHtml || unit.sourceText;
-    let translated = await this.translate(cacheOrigin, this.context, translateOptions);
+    let translated = await this.translate(cacheOrigin, context, translateOptions);
     if (!hasAllPlaceholders(translated, unit.placeholders)) {
       cacheOrigin = unit.sourceText;
-      translated = await this.translate(cacheOrigin, this.context, translateOptions);
+      translated = await this.translate(cacheOrigin, context, translateOptions);
     }
     return { translated, cacheOrigin };
   }

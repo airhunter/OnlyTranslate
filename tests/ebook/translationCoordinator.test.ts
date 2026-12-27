@@ -143,3 +143,71 @@ describe('EbookTranslationCoordinator', () => {
     expect(statuses.at(-1)).toEqual({ total: 2, completed: 2, failed: 0, running: false });
   });
 });
+
+describe('EbookTranslationCoordinator prefetch', () => {
+  const chapter = () => parse('<p>Next chapter text</p>');
+  const translationOf = (document: Document) => (
+    document.querySelector('[data-onlytranslate-ebook-translation]')?.textContent
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('translates the next chapter silently and reuses it when the chapter opens', async () => {
+    const translate = vi.fn(async (origin: string) => `译：${origin}`);
+    const onStatus = vi.fn();
+    const coordinator = new EbookTranslationCoordinator({ translate, onStatus });
+    await coordinator.prefetch(chapter(), ebookContext, 'b');
+    expect(translate).toHaveBeenCalledWith('Next chapter text', ebookContext, expect.objectContaining({ priority: 'background' }));
+    expect(onStatus).not.toHaveBeenCalled();
+    expect(coordinator.hasPrefetched('b')).toBe(true);
+
+    const opened = chapter();
+    await coordinator.start(opened, ebookContext, 'bilingual', 'b');
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translationOf(opened)).toBe('译：Next chapter text');
+    expect(cancelAllTranslations).not.toHaveBeenCalled();
+  });
+
+  it('joins requests that are still running when the chapter opens', async () => {
+    let finish!: (value: string) => void;
+    const translate = vi.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+    const coordinator = new EbookTranslationCoordinator({ translate });
+    void coordinator.prefetch(chapter(), ebookContext, 'b');
+    const opened = chapter();
+    const start = coordinator.start(opened, ebookContext, 'bilingual', 'b');
+    finish('下一章');
+    await start;
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(translationOf(opened)).toBe('下一章');
+  });
+
+  it('cancels when another chapter opens and never waits for dropped requests', async () => {
+    const translate = vi.fn(async (origin: string) => `译：${origin}`);
+    translate.mockImplementationOnce(() => new Promise(() => {}));
+    const coordinator = new EbookTranslationCoordinator({ translate });
+    void coordinator.prefetch(chapter(), ebookContext, 'b');
+    const opened = chapter();
+    await coordinator.start(opened, ebookContext, 'bilingual', 'z');
+    expect(cancelAllTranslations).toHaveBeenCalledTimes(1);
+    expect(coordinator.hasPrefetched('b')).toBe(false);
+    expect(translate).toHaveBeenCalledTimes(2);
+    expect(translationOf(opened)).toBe('译：Next chapter text');
+  });
+
+  it('retries failures normally and ignores results from another service', async () => {
+    let variant = 'a';
+    const translate = vi.fn(async (origin: string) => `译：${origin}`);
+    translate.mockRejectedValueOnce(new Error('quota'));
+    const coordinator = new EbookTranslationCoordinator({ translate, getVariant: () => variant });
+    await coordinator.prefetch(chapter(), ebookContext, 'b');
+    await coordinator.start(chapter(), ebookContext, 'bilingual', 'b');
+    expect(translate).toHaveBeenCalledTimes(2);
+
+    await coordinator.prefetch(chapter(), ebookContext, 'c');
+    variant = 'b';
+    await coordinator.start(chapter(), ebookContext, 'bilingual', 'c');
+    expect(translate).toHaveBeenCalledTimes(4);
+  });
+});

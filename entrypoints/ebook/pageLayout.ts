@@ -1,4 +1,4 @@
-import type { EbookReadingLayout } from './types';
+import type { EbookPageLayout } from './types';
 
 const READING_LAYOUT_STYLE_ID = 'onlytranslate-ebook-reading-layout';
 const IMAGE_PAGE_TYPES = new Set(['cover', 'titlepage']);
@@ -9,7 +9,7 @@ export interface EbookViewportSize {
   height: number;
 }
 
-function buildReadingLayoutCss(layout: EbookReadingLayout, isVertical: boolean): string {
+function buildReadingLayoutCss(layout: EbookPageLayout, isVertical: boolean): string {
   const rules: string[] = [];
   // 竖排书的行长由高度决定，限制宽度会截断内容；图片页由 fitEbookImagePage 单独排版。
   if (layout.pageWidth !== null && !isVertical) {
@@ -32,7 +32,7 @@ function buildReadingLayoutCss(layout: EbookReadingLayout, isVertical: boolean):
 }
 
 /** 用独立样式表覆盖正文宽度和段间距；两项都未调整时移除样式表，恢复书籍原样。 */
-export function applyEbookReadingLayout(document: Document, layout: EbookReadingLayout): void {
+export function applyEbookReadingLayout(document: Document, layout: EbookPageLayout): void {
   const existing = document.getElementById(READING_LAYOUT_STYLE_ID);
   const writingMode = document.body
     ? document.defaultView?.getComputedStyle(document.body).writingMode ?? ''

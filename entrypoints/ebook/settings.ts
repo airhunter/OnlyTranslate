@@ -4,6 +4,7 @@ import {
   DEFAULT_READER_SETTINGS,
   EBOOK_READING_LAYOUT_LIMITS,
   type EbookDisplayMode,
+  type EbookPageLayout,
   type EbookReaderSettings,
   type EbookReadingLayout,
 } from './types';
@@ -27,7 +28,7 @@ export async function saveReaderSettings(settings: EbookReaderSettings): Promise
   await storage.setItem(STORAGE_KEY, settings);
 }
 
-function readLayoutValue(value: unknown, key: keyof EbookReadingLayout): number | null {
+function readLayoutValue(value: unknown, key: keyof EbookPageLayout): number | null {
   if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_EBOOK_READING_LAYOUT[key];
   const { min, max } = EBOOK_READING_LAYOUT_LIMITS[key];
   return Math.min(max, Math.max(min, value));
@@ -38,9 +39,16 @@ export async function loadEbookReadingLayout(): Promise<EbookReadingLayout> {
   return {
     paragraphGap: readLayoutValue(stored?.paragraphGap, 'paragraphGap'),
     pageWidth: readLayoutValue(stored?.pageWidth, 'pageWidth'),
+    prefetchNextChapter: typeof stored?.prefetchNextChapter === 'boolean'
+      ? stored.prefetchNextChapter
+      : DEFAULT_EBOOK_READING_LAYOUT.prefetchNextChapter,
   };
 }
 
 export async function saveEbookReadingLayout(layout: EbookReadingLayout): Promise<void> {
-  await storage.setItem(LAYOUT_STORAGE_KEY, { paragraphGap: layout.paragraphGap, pageWidth: layout.pageWidth });
+  await storage.setItem(LAYOUT_STORAGE_KEY, {
+    paragraphGap: layout.paragraphGap,
+    pageWidth: layout.pageWidth,
+    prefetchNextChapter: layout.prefetchNextChapter,
+  });
 }

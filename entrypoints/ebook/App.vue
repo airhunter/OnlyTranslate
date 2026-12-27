@@ -199,6 +199,14 @@
               <input v-model.number="pageWidthInput" type="range" :min="layoutLimits.pageWidth.min" :max="FULL_PAGE_WIDTH" :step="layoutLimits.pageWidth.step" :aria-valuetext="pageWidthLabel" @change="applyReaderSettings" />
               <output>{{ pageWidthLabel }}</output>
             </label>
+            <label :title="t('ebook.prefetchHint')">
+              <span>{{ t('pdf.prefetch') }}</span>
+              <select v-model="readingLayout.prefetchNextChapter" @change="saveEbookReadingLayout(readingLayout)">
+                <option :value="false">{{ t('pdf.prefetchOff') }}</option>
+                <option :value="true">{{ t('ebook.prefetchNextChapter') }}</option>
+              </select>
+            </label>
+            <p class="reader-settings__hint">{{ t('ebook.prefetchHint') }}</p>
             <button type="button" class="control-button" @click="resetReaderSettings">{{ t('pdf.resetReadingSettings') }}</button>
           </div>
         </details>
@@ -326,6 +334,7 @@ import {
   type ReaderLocation,
 } from './readerController';
 import { loadEbookReadingLayout, loadReaderSettings, saveEbookReadingLayout, saveReaderSettings } from './settings';
+import type { TranslationPromptContext } from '@/entrypoints/utils/translationPrompt';
 import { EbookTranslationCoordinator, type EbookTranslationStatus } from './translationCoordinator';
 import type {
   Bookmark,
@@ -404,6 +413,9 @@ const needsSettings = ref(false);
 const needsEnable = ref(false);
 const chapterContinuation = reactive<ChapterContinuationState>({ atChapterEnd: false });
 const chapterNavigationPending = ref(false);
+// 读过一半再翻译下一章，避免只翻开看看就消耗整章额度。
+const PREFETCH_READ_RATIO = 0.5;
+let preparingChapterHref = '';
 let progressTimer: ReturnType<typeof setTimeout> | undefined;
 let lastLocation: ReaderLocation | undefined;
 let dragDepth = 0;
@@ -433,9 +445,17 @@ const currentBookmark = computed(() => findBookmarkAtCfi(bookmarks.value, curren
 const coordinator = new EbookTranslationCoordinator({
   onStatus(status) {
     Object.assign(translationStatus, status);
+    if (!status.running) void prefetchNextChapter();
   },
   captureLocation: () => controller.getCurrentLocation()?.cfi,
   restoreLocation: cfi => controller.restoreAfterLayout(cfi),
+  getVariant: () => {
+    const { service, model, customModel, from, to, style, system_role, user_role, customProviders } = config.value;
+    return JSON.stringify([
+      service, model?.[service], customModel?.[service], from, to, style, system_role?.[service], user_role?.[service],
+      customProviders?.find(provider => provider.id === service),
+    ]);
+  },
 });
 
 const controller = new EbookReaderController({
@@ -444,7 +464,10 @@ const controller = new EbookReaderController({
     currentChapterHref.value = href;
     void translateChapter(document, label);
   },
-  onChapterContinuation: state => Object.assign(chapterContinuation, state),
+  onChapterContinuation: state => {
+    Object.assign(chapterContinuation, state);
+    void prefetchNextChapter();
+  },
   onKeyDown: handleReaderKeyDown,
 });
 
@@ -476,6 +499,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleReaderKeyDown);
 });
 
+watch(() => [readingLayout.prefetchNextChapter, readerSettings.displayMode] as const, ([enabled, displayMode]) => {
+  if (!enabled || displayMode === 'original') coordinator.cancelPrefetch();
+  else void prefetchNextChapter();
+});
 watch(actualTheme, theme => void controller.applyTheme(theme));
 watch(() => config.value.uiLocale, preference => {
   locale.value = resolveLocale(preference);
@@ -613,7 +640,7 @@ async function closeBook(): Promise<void> {
 }
 
 async function leaveReader(): Promise<void> {
-  coordinator.cancel();
+  coordinator.reset();
   controller.close();
   activeBook.value = undefined;
   activeBookIsTemporary.value = false;
@@ -684,10 +711,44 @@ async function translateChapter(document: Document, chapterLabel: string): Promi
     needsSettings.value = true;
     return;
   }
-  await coordinator.start(document, {
-    scene: 'ebook',
-    title: activeBook.value?.title ?? '',
-  }, readerSettings.displayMode);
+  await coordinator.start(document, chapterTranslationContext(), readerSettings.displayMode, currentChapterHref.value);
+}
+
+function chapterTranslationContext(): TranslationPromptContext {
+  return { scene: 'ebook', title: activeBook.value?.title ?? '' };
+}
+
+function canPrefetchNextChapter(href: string | undefined): href is string {
+  const { total, completed, failed, running } = translationStatus;
+  return Boolean(href)
+    && readingLayout.prefetchNextChapter
+    && readerSettings.displayMode !== 'original'
+    && Boolean(config.value.on)
+    && isServiceConfigured(config.value.service, config.value)
+    // 换章过程中，进度仍属于上一章，此时不能判断。
+    && controller.getCurrentChapter()?.href === currentChapterHref.value
+    && !running
+    && completed + failed >= total
+    // 整章都没译成时，多半是服务或额度问题，不再继续发送请求。
+    && (total === 0 || completed > 0)
+    && controller.getChapterReadRatio() >= PREFETCH_READ_RATIO;
+}
+
+/** 本章译完并读过一半后，在后台提前翻译下一章。滚动时会反复调用，每章只执行一次。 */
+async function prefetchNextChapter(): Promise<void> {
+  const { nextHref } = chapterContinuation;
+  if (!canPrefetchNextChapter(nextHref)) return;
+  if (preparingChapterHref === nextHref || coordinator.hasPrefetched(nextHref)) return;
+  preparingChapterHref = nextHref;
+  try {
+    const chapter = await controller.loadNextChapter();
+    if (!chapter || chapter.href !== chapterContinuation.nextHref || !canPrefetchNextChapter(chapter.href)) return;
+    void coordinator.prefetch(chapter.document, chapterTranslationContext(), chapter.href);
+  } catch {
+    // 提前翻译失败不打扰阅读，换到该章时会按正常流程加载和翻译。
+  } finally {
+    preparingChapterHref = '';
+  }
 }
 
 function retryFailed(): void {

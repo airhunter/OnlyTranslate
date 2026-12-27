@@ -62,11 +62,16 @@ export const DEFAULT_READER_SETTINGS: EbookReaderSettings = {
 };
 
 /** 仅用于 EPUB；PDF 的段间距和页面宽度单独记忆，见 pdf/settings.ts。 */
-export interface EbookReadingLayout {
+export interface EbookPageLayout {
   /** null 表示沿用书籍自带的段落样式。 */
   paragraphGap: number | null;
   /** null 表示铺满阅读区。 */
   pageWidth: number | null;
+}
+
+export interface EbookReadingLayout extends EbookPageLayout {
+  /** 本章译完并读过一半后，在后台提前翻译下一章。 */
+  prefetchNextChapter: boolean;
 }
 
 export const EBOOK_READING_LAYOUT_LIMITS = {
@@ -74,7 +79,11 @@ export const EBOOK_READING_LAYOUT_LIMITS = {
   pageWidth: { min: 560, max: 1400, step: 20 },
 } as const;
 
-export const DEFAULT_EBOOK_READING_LAYOUT: Readonly<EbookReadingLayout> = { paragraphGap: null, pageWidth: null };
+export const DEFAULT_EBOOK_READING_LAYOUT: Readonly<EbookReadingLayout> = {
+  paragraphGap: null,
+  pageWidth: null,
+  prefetchNextChapter: true,
+};
 
 export type EbookMetadataExtractor = (data: ArrayBuffer, file: File) => Promise<EbookImportMetadata>;
 
