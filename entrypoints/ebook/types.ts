@@ -61,6 +61,21 @@ export const DEFAULT_READER_SETTINGS: EbookReaderSettings = {
   displayMode: 'bilingual',
 };
 
+/** 仅用于 EPUB；PDF 的段间距和页面宽度单独记忆，见 pdf/settings.ts。 */
+export interface EbookReadingLayout {
+  /** null 表示沿用书籍自带的段落样式。 */
+  paragraphGap: number | null;
+  /** null 表示铺满阅读区。 */
+  pageWidth: number | null;
+}
+
+export const EBOOK_READING_LAYOUT_LIMITS = {
+  paragraphGap: { min: 0, max: 48, step: 2 },
+  pageWidth: { min: 560, max: 1400, step: 20 },
+} as const;
+
+export const DEFAULT_EBOOK_READING_LAYOUT: Readonly<EbookReadingLayout> = { paragraphGap: null, pageWidth: null };
+
 export type EbookMetadataExtractor = (data: ArrayBuffer, file: File) => Promise<EbookImportMetadata>;
 
 export function getEbookFormat(record: Pick<EbookRecord, 'filename' | 'fileBlob' | 'format'>): EbookFormat {

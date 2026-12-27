@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitEbookImagePage } from '../../entrypoints/ebook/pageLayout';
+import { applyEbookReadingLayout, fitEbookImagePage } from '../../entrypoints/ebook/pageLayout';
 
 function createBookDocument(bodyMarkup: string): Document {
   const ebookDocument = document.implementation.createHTMLDocument('Doom Guy');
@@ -61,5 +61,45 @@ describe('EPUB image page layout', () => {
 
     expect(fitEbookImagePage(ebookDocument, { width: 1200, height: 900 })).toBe(false);
     expect(image.getAttribute('style')).toBeNull();
+  });
+});
+
+describe('EPUB reading layout', () => {
+  const styleText = (ebookDocument: Document) => (
+    ebookDocument.getElementById('onlytranslate-ebook-reading-layout')?.textContent ?? ''
+  );
+
+  it('leaves the book untouched by default and after a reset', () => {
+    const ebookDocument = createBookDocument('<p>Text</p>');
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: null, pageWidth: null });
+    expect(styleText(ebookDocument)).toBe('');
+
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: 0, pageWidth: 700 });
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: 20, pageWidth: 700 });
+    expect(ebookDocument.querySelectorAll('style')).toHaveLength(1);
+    expect(styleText(ebookDocument)).toContain('max-width: 700px !important');
+    expect(styleText(ebookDocument)).toContain('margin-block: 0 20px !important');
+
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: null, pageWidth: null });
+    expect(ebookDocument.querySelector('style')).toBeNull();
+  });
+
+  it('changes only the adjusted option', () => {
+    const ebookDocument = createBookDocument('<p>Text</p>');
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: 10, pageWidth: null });
+    expect(styleText(ebookDocument)).not.toContain('max-width');
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: null, pageWidth: 700 });
+    expect(styleText(ebookDocument)).not.toContain('margin-block');
+  });
+
+  it('does not limit the width of vertical books', () => {
+    const ebookDocument = createBookDocument('<p>縦書き</p>');
+    Object.defineProperty(ebookDocument, 'defaultView', {
+      configurable: true,
+      value: { getComputedStyle: () => ({ writingMode: 'vertical-rl' }) },
+    });
+    applyEbookReadingLayout(ebookDocument, { paragraphGap: 10, pageWidth: 700 });
+    expect(styleText(ebookDocument)).not.toContain('max-width');
+    expect(styleText(ebookDocument)).toContain('margin-block: 0 10px');
   });
 });

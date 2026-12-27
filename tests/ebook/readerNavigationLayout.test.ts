@@ -14,6 +14,14 @@ describe('ebook reader chapter navigation layout', () => {
     expect(readerTemplate).not.toContain('chapter-continuation__button--previous');
   });
 
+  it('offers a collapsible sidebar and one reading settings panel', () => {
+    expect(readerTemplate).toContain(':aria-expanded="!sidebarCollapsed"');
+    expect(readerTemplate).toContain('v-show="!sidebarCollapsed" id="ebook-sidebar"');
+    expect(readerStyles).toContain('.reader-layout--collapsed { grid-template-columns: minmax(0, 1fr); }');
+    expect(readerTemplate).toContain('class="reader-settings__panel"');
+    expect(readerTemplate).toContain('@click="resetReaderSettings"');
+  });
+
   it('shows keyboard guidance with drawn keycaps', () => {
     expect(readerTemplate).toContain('class="reader-shortcuts"');
     expect(readerTemplate).toContain('class="reader-shortcuts__icon"');

@@ -92,7 +92,7 @@ Choose **Reading and library** at the bottom of the popup to import EPUB/PDF fil
 
 ### EPUB Ebooks
 
-Import a local DRM-free EPUB to automatically translate the current chapter as you read. The reader supports a table of contents, reading progress, position bookmarks, themes, font size, and line spacing.
+Import a local DRM-free EPUB to automatically translate the current chapter as you read. The reader supports a table of contents, reading progress, position bookmarks, themes, font size, line spacing, paragraph gap, and page width. Paragraphs keep the book's own style by default, and the sidebar can be hidden.
 
 ### PDF Documents
 

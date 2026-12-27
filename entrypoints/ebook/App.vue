@@ -103,6 +103,20 @@
   <main v-else class="reader-shell">
     <header class="reader-toolbar">
       <button class="icon-button" :aria-label="t('ebook.backToLibrary')" @click="closeBook">←</button>
+      <button
+        type="button"
+        class="icon-button reader-sidebar-toggle"
+        :title="t(sidebarCollapsed ? 'pdf.showNavigation' : 'pdf.hideNavigation')"
+        :aria-label="t(sidebarCollapsed ? 'pdf.showNavigation' : 'pdf.hideNavigation')"
+        :aria-expanded="!sidebarCollapsed"
+        aria-controls="ebook-sidebar"
+        @click="toggleSidebar"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+          <path d="M9 4.5v15" />
+        </svg>
+      </button>
       <div class="reader-title">
         <strong>{{ activeBook.title }}</strong>
         <span>{{ activeBook.author || t('ebook.unknownAuthor') }}</span>
@@ -160,12 +174,34 @@
           <span class="retranslate-button__label">{{ t('ebook.retranslateChapter') }}</span>
         </button>
         <button class="control-button" @click="cycleTheme">{{ t('ebook.theme') }} · {{ themeLabel }}</button>
-        <label>{{ t('ebook.fontSize') }}
-          <input v-model.number="readerSettings.fontScale" type="range" min="70" max="180" step="5" @change="applyReaderSettings" />
-        </label>
-        <label>{{ t('ebook.lineHeight') }}
-          <input v-model.number="readerSettings.lineHeight" type="range" min="1.2" max="2.6" step="0.1" @change="applyReaderSettings" />
-        </label>
+        <details class="reader-settings">
+          <summary class="control-button" :title="t('pdf.readingSettings')" :aria-label="t('pdf.readingSettings')">
+            <b aria-hidden="true">Aa</b><span class="reader-settings__label">{{ t('pdf.readingSettings') }}</span>
+          </summary>
+          <div class="reader-settings__panel">
+            <label>
+              <span>{{ t('ebook.fontSize') }}</span>
+              <input v-model.number="readerSettings.fontScale" type="range" min="70" max="180" step="5" @change="applyReaderSettings" />
+              <output>{{ readerSettings.fontScale }}%</output>
+            </label>
+            <label>
+              <span>{{ t('pdf.lineSpacing') }}</span>
+              <input v-model.number="readerSettings.lineHeight" type="range" min="1.2" max="2.6" step="0.1" @change="applyReaderSettings" />
+              <output>{{ readerSettings.lineHeight.toFixed(1) }}</output>
+            </label>
+            <label>
+              <span>{{ t('pdf.paragraphSpacing') }}</span>
+              <input v-model.number="paragraphGapInput" type="range" :min="BOOK_PARAGRAPH_GAP" :max="layoutLimits.paragraphGap.max" :step="layoutLimits.paragraphGap.step" :aria-valuetext="paragraphGapLabel" @change="applyReaderSettings" />
+              <output>{{ paragraphGapLabel }}</output>
+            </label>
+            <label>
+              <span>{{ t('pdf.pageWidth') }}</span>
+              <input v-model.number="pageWidthInput" type="range" :min="layoutLimits.pageWidth.min" :max="FULL_PAGE_WIDTH" :step="layoutLimits.pageWidth.step" :aria-valuetext="pageWidthLabel" @change="applyReaderSettings" />
+              <output>{{ pageWidthLabel }}</output>
+            </label>
+            <button type="button" class="control-button" @click="resetReaderSettings">{{ t('pdf.resetReadingSettings') }}</button>
+          </div>
+        </details>
         <details class="reader-shortcuts">
           <summary
             class="icon-button reader-shortcuts__trigger"
@@ -211,8 +247,8 @@
       </div>
     </header>
 
-    <div class="reader-layout">
-      <aside class="reader-sidebar">
+    <div class="reader-layout" :class="{ 'reader-layout--collapsed': sidebarCollapsed }">
+      <aside v-show="!sidebarCollapsed" id="ebook-sidebar" class="reader-sidebar">
         <div class="sidebar-tabs">
           <button :class="{ active: sidebarTab === 'toc' }" @click="sidebarTab = 'toc'">{{ t('ebook.toc') }}</button>
           <button :class="{ active: sidebarTab === 'bookmarks' }" @click="sidebarTab = 'bookmarks'">{{ t('ebook.bookmarks') }}</button>
@@ -289,16 +325,22 @@ import {
   type ChapterContinuationState,
   type ReaderLocation,
 } from './readerController';
-import { loadReaderSettings, saveReaderSettings } from './settings';
+import { loadEbookReadingLayout, loadReaderSettings, saveEbookReadingLayout, saveReaderSettings } from './settings';
 import { EbookTranslationCoordinator, type EbookTranslationStatus } from './translationCoordinator';
 import type {
   Bookmark,
   EbookDisplayMode,
   EbookReaderSettings,
+  EbookReadingLayout,
   EbookRecord,
   StorageEstimate,
 } from './types';
-import { getEbookFormat } from './types';
+import {
+  DEFAULT_EBOOK_READING_LAYOUT,
+  DEFAULT_READER_SETTINGS,
+  EBOOK_READING_LAYOUT_LIMITS as layoutLimits,
+  getEbookFormat,
+} from './types';
 
 interface RecentBook {
   record: EbookRecord;
@@ -333,6 +375,8 @@ const currentProgress = ref(0);
 const currentLocationCfi = ref('');
 const currentChapterHref = ref('');
 const sidebarTab = ref<'toc' | 'bookmarks'>('toc');
+// 收起侧栏只在本次阅读中有效，不记忆。
+const sidebarCollapsed = ref(false);
 const coverUrls = reactive<Record<string, string>>({});
 const storageEstimate = reactive<StorageEstimate>({ usage: 0, quota: 0, persisted: false });
 const readerSettings = reactive<EbookReaderSettings>({
@@ -340,6 +384,20 @@ const readerSettings = reactive<EbookReaderSettings>({
   lineHeight: 1.7,
   displayMode: 'bilingual',
 });
+const readingLayout = reactive<EbookReadingLayout>({ ...DEFAULT_EBOOK_READING_LAYOUT });
+// 滑块最左端和最右端各多一格，分别表示「沿用原书段距」和「铺满阅读区」。
+const BOOK_PARAGRAPH_GAP = layoutLimits.paragraphGap.min - layoutLimits.paragraphGap.step;
+const FULL_PAGE_WIDTH = layoutLimits.pageWidth.max + layoutLimits.pageWidth.step;
+const paragraphGapInput = computed({
+  get: () => readingLayout.paragraphGap ?? BOOK_PARAGRAPH_GAP,
+  set: value => { readingLayout.paragraphGap = value < layoutLimits.paragraphGap.min ? null : value; },
+});
+const pageWidthInput = computed({
+  get: () => readingLayout.pageWidth ?? FULL_PAGE_WIDTH,
+  set: value => { readingLayout.pageWidth = value > layoutLimits.pageWidth.max ? null : value; },
+});
+const paragraphGapLabel = computed(() => readingLayout.paragraphGap === null ? t('ebook.layoutBookDefault') : `${readingLayout.paragraphGap}px`);
+const pageWidthLabel = computed(() => readingLayout.pageWidth === null ? t('ebook.layoutFullWidth') : `${readingLayout.pageWidth}px`);
 const translationStatus = reactive<EbookTranslationStatus>({ total: 0, completed: 0, failed: 0, running: false });
 const translationNotice = ref('');
 const needsSettings = ref(false);
@@ -395,6 +453,7 @@ onMounted(async () => {
   locale.value = resolveLocale(config.value.uiLocale);
   document.title = t('ebook.libraryTitle');
   Object.assign(readerSettings, await loadReaderSettings());
+  Object.assign(readingLayout, await loadEbookReadingLayout());
   await refreshLibrary();
   const requestedBookId = getRequestedEbookId(window.location.search);
   if (requestedBookId) {
@@ -543,7 +602,7 @@ async function openBook(book: EbookRecord, temporary = false): Promise<void> {
   const progress = temporary ? undefined : await repository.getProgress(book.bookId);
   currentProgress.value = progress?.percentage ?? 0;
   currentLocationCfi.value = progress?.cfi ?? '';
-  toc.value = await controller.open(viewer.value, book, progress, readerSettings, actualTheme.value);
+  toc.value = await controller.open(viewer.value, book, progress, readerSettings, actualTheme.value, readingLayout);
   bookmarks.value = temporary ? [] : await repository.listBookmarks(book.bookId);
   if (!temporary) await repository.markOpened(book.bookId);
 }
@@ -558,6 +617,7 @@ async function leaveReader(): Promise<void> {
   controller.close();
   activeBook.value = undefined;
   activeBookIsTemporary.value = false;
+  sidebarCollapsed.value = false;
   toc.value = [];
   bookmarks.value = [];
   currentChapterHref.value = '';
@@ -683,8 +743,22 @@ function saveProgressImmediately(): void {
 }
 
 async function applyReaderSettings(): Promise<void> {
-  await saveReaderSettings({ ...readerSettings });
-  await controller.applySettings(readerSettings);
+  await Promise.all([saveReaderSettings({ ...readerSettings }), saveEbookReadingLayout(readingLayout)]);
+  await controller.applySettings(readerSettings, readingLayout);
+}
+
+function resetReaderSettings(): void {
+  readerSettings.fontScale = DEFAULT_READER_SETTINGS.fontScale;
+  readerSettings.lineHeight = DEFAULT_READER_SETTINGS.lineHeight;
+  Object.assign(readingLayout, DEFAULT_EBOOK_READING_LAYOUT);
+  void applyReaderSettings();
+}
+
+async function toggleSidebar(): Promise<void> {
+  const cfi = controller.getCurrentLocation()?.cfi;
+  sidebarCollapsed.value = !sidebarCollapsed.value;
+  await nextTick();
+  await controller.relayout(cfi);
 }
 
 function display(target: string): void {

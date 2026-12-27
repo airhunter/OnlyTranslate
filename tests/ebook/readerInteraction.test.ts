@@ -207,6 +207,43 @@ describe('ebook reader interactions', () => {
     expect(display).not.toHaveBeenCalled();
   });
 
+  it.each([['reflowable', true], ['pre-paginated', false]])(
+    're-measures a %s chapter in place and returns to the same location',
+    async (layout, appliesLayout) => {
+      const calls: string[] = [];
+      const size = vi.fn(() => calls.push('size'));
+      const resize = vi.fn();
+      const ebookDocument = document.implementation.createHTMLDocument('Chapter');
+      const controller = new EbookReaderController();
+      Object.assign(controller, {
+        current: { cfi: 'epubcfi(/6/4!/4/2)', chapterHref: 'a', percentage: 0, atStart: true, atEnd: false },
+        currentContents: { document: ebookDocument },
+        rendition: {
+          themes: { fontSize: vi.fn(), override: vi.fn() },
+          book: { packaging: { metadata: { layout } } },
+          currentLocation: () => undefined,
+          manager: {
+            updateLayout: () => calls.push('updateLayout'),
+            viewSettings: { width: 800, height: 600 },
+            views: { forEach: (callback: (view: unknown) => void) => callback({ size }) },
+          },
+          resize,
+          display: async (target: string) => { calls.push(target); },
+        },
+      });
+
+      await controller.applySettings(
+        { fontScale: 100, lineHeight: 1.7, displayMode: 'bilingual' },
+        { paragraphGap: 12, pageWidth: 700 },
+      );
+
+      expect(calls).toEqual(['updateLayout', 'size', 'epubcfi(/6/4!/4/2)']);
+      expect(size).toHaveBeenCalledWith(800, 600);
+      expect(resize).not.toHaveBeenCalled();
+      expect(Boolean(ebookDocument.getElementById('onlytranslate-ebook-reading-layout'))).toBe(appliesLayout);
+    },
+  );
+
   it('replaces publisher page colors when the rendered document theme changes', () => {
     const ebookDocument = document.implementation.createHTMLDocument('Chapter');
     ebookDocument.documentElement.style.backgroundColor = 'white';

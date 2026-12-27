@@ -7,14 +7,16 @@ import ePub, {
   type NavItem,
   type Rendition,
 } from 'epubjs';
-import { fitEbookImagePage } from './pageLayout';
+import { applyEbookReadingLayout, fitEbookImagePage } from './pageLayout';
 import { sanitizeEbookDocument } from './sanitizer';
-import type {
-  Bookmark,
-  EbookImportMetadata,
-  EbookReaderSettings,
-  EbookRecord,
-  ReadingState,
+import {
+  DEFAULT_EBOOK_READING_LAYOUT,
+  type Bookmark,
+  type EbookImportMetadata,
+  type EbookReaderSettings,
+  type EbookReadingLayout,
+  type EbookRecord,
+  type ReadingState,
 } from './types';
 
 export interface ReaderLocation {
@@ -54,6 +56,13 @@ interface RenderedSection {
   href?: string;
   prev?: () => RenderedSection | undefined;
   next?: () => RenderedSection | undefined;
+}
+
+/** epub.js 未公开类型的部分，仅用于在不重新加载章节的情况下更新尺寸。 */
+interface RenditionManager {
+  updateLayout(): void;
+  viewSettings: { width: number; height: number };
+  views?: { forEach(callback: (view?: { size(width: number, height: number): void }) => void): void };
 }
 
 const CHAPTER_END_THRESHOLD = 32;
@@ -203,6 +212,8 @@ export class EbookReaderController {
   private resizeObserver?: ResizeObserver;
   private restoringLayout = false;
   private theme: 'light' | 'dark' = 'light';
+  private readingLayout: EbookReadingLayout = { ...DEFAULT_EBOOK_READING_LAYOUT };
+  private container?: HTMLElement;
   private sectionCount = 1;
   private readonly keyboardDocuments = new Set<Document>();
   private readonly handleScroll = () => this.updateChapterContinuation();
@@ -216,8 +227,11 @@ export class EbookReaderController {
     progress: ReadingState | undefined,
     settings: EbookReaderSettings,
     theme: 'light' | 'dark',
+    readingLayout: EbookReadingLayout = DEFAULT_EBOOK_READING_LAYOUT,
   ): Promise<NavItem[]> {
     this.close();
+    this.container = container;
+    this.readingLayout = { ...readingLayout };
     const data = await record.fileBlob.arrayBuffer();
     const book = ePub(data);
     this.book = book;
@@ -262,6 +276,7 @@ export class EbookReaderController {
       this.currentContents = contents;
       this.attachKeyboardHandler(contents.document);
       applyEbookDocumentTheme(contents.document, this.theme);
+      this.applyReadingLayout(contents.document);
       fitEbookImagePage(contents.document, {
         width: container.clientWidth,
         height: container.clientHeight,
@@ -325,6 +340,7 @@ export class EbookReaderController {
     this.currentContents = undefined;
     this.currentSection = undefined;
     this.scrollContainer = undefined;
+    this.container = undefined;
     this.resizeObserver = undefined;
     this.sectionCount = 1;
     this.toc = [];
@@ -396,11 +412,44 @@ export class EbookReaderController {
     };
   }
 
-  async applySettings(settings: EbookReaderSettings): Promise<void> {
+  async applySettings(
+    settings: EbookReaderSettings,
+    readingLayout: EbookReadingLayout = this.readingLayout,
+  ): Promise<void> {
     const cfi = this.getCurrentLocation()?.cfi;
+    this.readingLayout = { ...readingLayout };
     this.rendition?.themes.fontSize(`${settings.fontScale}%`);
     this.rendition?.themes.override('line-height', String(settings.lineHeight), true);
-    if (cfi) await this.rendition?.display(cfi);
+    if (this.currentContents) this.applyReadingLayout(this.currentContents.document);
+    await this.relayout(cfi);
+  }
+
+  /**
+   * 阅读区尺寸或排版变化后重新测量当前章节，并回到 cfi 所在位置。
+   * 不使用 rendition.resize()：它会重新加载章节，导致整章重新翻译。
+   */
+  async relayout(cfi: string | undefined): Promise<void> {
+    if (!this.rendition) return;
+    if (this.container && this.currentContents) {
+      fitEbookImagePage(this.currentContents.document, {
+        width: this.container.clientWidth,
+        height: this.container.clientHeight,
+      });
+    }
+    const manager = (this.rendition as unknown as { manager?: RenditionManager }).manager;
+    if (manager) {
+      manager.updateLayout();
+      const { width, height } = manager.viewSettings;
+      manager.views?.forEach(view => view?.size(width, height));
+    }
+    if (cfi) await this.rendition.display(cfi);
+    this.scheduleChapterEndCheck();
+  }
+
+  private applyReadingLayout(document: Document): void {
+    const { layout } = this.rendition?.book?.packaging?.metadata ?? {};
+    // 固定版式的页面尺寸由书籍决定，不能改动。
+    if (layout !== 'pre-paginated') applyEbookReadingLayout(document, this.readingLayout);
   }
 
   applyTheme(theme: 'light' | 'dark'): void {
