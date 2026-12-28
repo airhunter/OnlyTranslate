@@ -32,6 +32,11 @@ describe('webpage translation failure tip', () => {
     expect(message).not.toContain('data_inspection_failed')
   })
 
+  it('summarizes a rate limit instead of showing the raw page', () => {
+    clickReason('Error: 翻译失败: 429  body: <!DOCTYPE html>')
+    expect(tip.sendWarningMessage.mock.calls[0]![0]).toContain('厂商服务限流，暂时无法翻译')
+  })
+
   it('keeps other errors unchanged', () => {
     clickReason('Error: something else')
     expect(tip.sendErrorMessage).toHaveBeenCalledWith('Error: something else')

@@ -472,6 +472,8 @@ const syncTranslationState = (next: PageTranslationStatus, showWarning = true) =
 
   dismissStatusMessage();
   if (!showWarning || !('source' in next) || next.source !== 'manual') return;
+  // 限流已有页面顶部的统一提示，不重复显示。
+  if (next.phase === 'failed' && next.reason === 'rate-limit') return;
 
   const message = pageTranslationMessage(next);
   if (!message) return;

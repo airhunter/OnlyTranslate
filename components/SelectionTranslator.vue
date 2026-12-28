@@ -268,7 +268,7 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch, watch
 import { autoUpdate, computePosition, flip, hide, offset, shift, type VirtualElement } from '@floating-ui/dom'
 import { storage } from '@wxt-dev/storage'
 import { config } from '@/entrypoints/utils/config'
-import { isContentSafetyError } from '@/entrypoints/utils/contentSafetyError'
+import { formatTranslationFailure, resolveRetryAfterSeconds, resolveTranslationFailureReason } from '@/entrypoints/utils/translationFailure'
 import {
   analyzeSelectionText,
   cacheTranslationResult,
@@ -666,6 +666,13 @@ const handleTextSelection = (event?: MouseEvent) => {
   }, 160)
 }
 
+const describeFailure = (cause: unknown, fallbackKey: string): string => {
+  const reason = resolveTranslationFailureReason(cause)
+  return reason === 'contentFilter' || reason === 'rateLimit'
+    ? formatTranslationFailure(reason, config, t, { retryAfterSeconds: resolveRetryAfterSeconds(cause) })
+    : t(fallbackKey)
+}
+
 const getTranslation = async (useCache = config.useCache) => {
   const session = activeSelectionSession.value
   if (!session) return
@@ -711,7 +718,7 @@ const getTranslation = async (useCache = config.useCache) => {
     translationResult.value = result
   } catch (cause) {
     if (controller.signal.aborted || requestId !== activeTranslationRequestId || isTranslationCancelledError(cause)) return
-    error.value = t(isContentSafetyError(cause) ? 'translationFailure.contentFilter' : 'selection.failed')
+    error.value = describeFailure(cause, 'selection.failed')
     console.error('Selection translation failed:', cause)
   } finally {
     if (requestId === activeTranslationRequestId) {
@@ -750,7 +757,7 @@ const getAnalysis = async () => {
     analysisResult.value = result
   } catch (cause) {
     if (controller.signal.aborted || requestId !== activeTranslationRequestId || isTranslationCancelledError(cause)) return
-    error.value = t(isContentSafetyError(cause) ? 'translationFailure.contentFilter' : 'selection.analysisFailed')
+    error.value = describeFailure(cause, 'selection.analysisFailed')
     console.error('Selection analysis failed:', cause)
   } finally {
     if (requestId === activeTranslationRequestId) {

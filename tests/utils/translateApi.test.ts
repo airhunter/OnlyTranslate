@@ -78,6 +78,7 @@ import {
   simulateNextRuntimeUnavailableForDebug,
   translateText,
 } from '../../entrypoints/utils/translateApi'
+import { clearRateLimitStop } from '@/entrypoints/utils/rateLimitStop'
 import { resolveTranslationDirection } from '../../entrypoints/utils/translationDirection'
 
 describe('translateApi', () => {
@@ -378,6 +379,56 @@ describe('translateApi', () => {
       useCache: false
     })).resolves.toBe('译文')
     expect(mockSendMessage).toHaveBeenCalledTimes(1)
+  })
+
+  describe('stop on rate limit', () => {
+    const limited = 'Translation failed: 429 Too Many Requests'
+    const options = { stopOnRateLimit: true, maxRetries: 1, retryDelay: 1, useCache: false }
+
+    beforeEach(() => cancelAllTranslations())
+
+    it('stops sending further page requests once retries are exhausted, until cleared', async () => {
+      mockSendMessage.mockRejectedValue(new Error(limited))
+      await expect(translateText('First paragraph', 'Example', options)).rejects.toThrow('429')
+      expect(mockSendMessage).toHaveBeenCalledTimes(2)
+
+      await expect(translateText('Second paragraph', 'Example', options)).rejects.toThrow('429')
+      expect(mockSendMessage).toHaveBeenCalledTimes(2)
+
+      clearRateLimitStop()
+      mockSendMessage.mockResolvedValue('译文')
+      await expect(translateText('Second paragraph', 'Example', options)).resolves.toBe('译文')
+    })
+
+    it('still sends explicit single requests and requests to another service', async () => {
+      mockSendMessage.mockRejectedValue(new Error(limited))
+      await expect(translateText('First paragraph', 'Example', options)).rejects.toThrow('429')
+      mockSendMessage.mockReset().mockResolvedValue('译文')
+
+      await expect(translateText('Selected text', 'Example', { useCache: false })).resolves.toBe('译文')
+      const service = mockConfig.service
+      mockConfig.service = 'google'
+      try {
+        await expect(translateText('Second paragraph', 'Example', options)).resolves.toBe('译文')
+      } finally {
+        mockConfig.service = service
+      }
+      expect(mockSendMessage).toHaveBeenCalledTimes(2)
+    })
+
+    it('does not stop for a transient limit or other failures', async () => {
+      mockSendMessage.mockRejectedValueOnce(new Error(limited)).mockResolvedValue('译文')
+      await expect(translateText('Recovers', 'Example', options)).resolves.toBe('译文')
+      mockSendMessage.mockRejectedValueOnce(new Error('Translation failed: 400 Bad Request'))
+      await expect(translateText('Bad request', 'Example', options)).rejects.toThrow('400')
+      await expect(translateText('Next paragraph', 'Example', options)).resolves.toBe('译文')
+    })
+
+    it('skips pointless retries when the service asks for a longer wait', async () => {
+      mockSendMessage.mockRejectedValue(new Error(`${limited} Retry-After: 30`))
+      await expect(translateText('First paragraph', 'Example', options)).rejects.toThrow('429')
+      expect(mockSendMessage).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('does not retry a deterministic bad-request failure', async () => {

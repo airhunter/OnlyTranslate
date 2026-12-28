@@ -9,8 +9,10 @@ import {
   type TranslationDiagnosticContext,
 } from '@/entrypoints/utils/translationDiagnostics'
 import { resolveTranslationDirection } from '@/entrypoints/utils/translationDirection'
+import { clearRateLimitStop } from '@/entrypoints/utils/rateLimitStop'
 import {
   mostCommonFailureReason,
+  resolveRetryAfterSeconds,
   resolveTranslationFailureReason,
   type TranslationFailureReason,
 } from '@/entrypoints/utils/translationFailure'
@@ -27,11 +29,14 @@ export interface PdfTranslationStatus {
   running: boolean
   /** 有失败段落时，出现最多的失败原因。 */
   failureReason?: TranslationFailureReason
+  /** 被限流时，服务建议的等待秒数。 */
+  retryAfterSeconds?: number
 }
 
 type Translate = (origin: string, context: string, options: {
   allowBatch: boolean
   priority: TranslationPriority
+  stopOnRateLimit: true
   useCache?: boolean
   sourceLangHint?: string
   targetLangHint?: string
@@ -118,7 +123,10 @@ export class PdfTranslationCoordinator {
   private readonly translate: Translate
   private status: PdfTranslationStatus = { total: 0, completed: 0, failed: 0, running: false }
   private failureReasons: TranslationFailureReason[] = []
+  private retryAfterSeconds?: number
   private currentContext?: string
+  private failedUnits: PdfTranslationUnit[] = []
+  private translateUnits: (units: PdfTranslationUnit[], generation: number) => Promise<void> = async () => {}
   private prefetchGeneration = 0
   private readonly prefetchContexts = new Set<string>()
   // 保存进行中和已完成的提前翻译：翻到该页时直接接上，关闭翻译缓存的用户也不会重复请求。
@@ -132,7 +140,6 @@ export class PdfTranslationCoordinator {
   async start(blocks: PdfTranslationUnit[], context: string, pageUrl?: string): Promise<void> {
     this.leavePage(context)
     this.currentContext = context
-    const generation = this.generation
     const units = blocks.filter(block => block.translatable)
     const direction = resolveTranslationDirection(units
       .map(block => translationSource(block))
@@ -143,34 +150,50 @@ export class PdfTranslationCoordinator {
       startedAt: Date.now(),
       pageUrl,
     }
-    this.failureReasons = []
+    this.resetFailures()
     this.status = { total: units.length, completed: 0, failed: 0, running: units.length > 0 }
     this.emitStatus()
 
-    await Promise.allSettled(units.map(async block => {
-      try {
-        const prefetched = this.prefetched.get(this.prefetchKey(block, context, direction))
-        let restored = prefetched ? await prefetched.catch(() => undefined) : undefined
-        if (generation !== this.generation) return
-        // 没有提前翻译，或提前翻译失败时，按普通流程翻译。
-        restored ??= await this.translateBlock(block, context, direction, diagnostics, 'high')
-        if (generation !== this.generation) return
-        const translation = normalizeHeadingTranslation(block, restored)
-        this.options.onTranslation?.(block.id, translation)
-        this.status.completed += 1
-        this.emitStatus()
-      }
-      catch (error) {
-        if (generation !== this.generation || isTranslationCancelledError(error)) return
-        this.failureReasons.push(resolveTranslationFailureReason(error))
-        this.status.failed += 1
-        this.emitStatus()
-      }
-    }))
+    this.translateUnits = async (pending, generation) => {
+      this.failedUnits = []
+      await Promise.allSettled(pending.map(async block => {
+        try {
+          const prefetched = this.prefetched.get(this.prefetchKey(block, context, direction))
+          let restored = prefetched ? await prefetched.catch(() => undefined) : undefined
+          if (generation !== this.generation) return
+          // 没有提前翻译，或提前翻译失败时，按普通流程翻译。
+          restored ??= await this.translateBlock(block, context, direction, diagnostics, 'high')
+          if (generation !== this.generation) return
+          const translation = normalizeHeadingTranslation(block, restored)
+          this.options.onTranslation?.(block.id, translation)
+          this.status.completed += 1
+          this.emitStatus()
+        }
+        catch (error) {
+          if (generation !== this.generation || isTranslationCancelledError(error)) return
+          this.failedUnits.push(block)
+          this.recordFailure(error)
+          this.status.failed += 1
+          this.emitStatus()
+        }
+      }))
 
-    if (generation !== this.generation) return
-    this.status.running = false
+      if (generation !== this.generation) return
+      this.status.running = false
+      this.emitStatus()
+    }
+    await this.translateUnits(units, this.generation)
+  }
+
+  /** 只重试当前页失败的段落，已有译文保留。 */
+  async retryFailed(): Promise<void> {
+    if (this.status.running || !this.failedUnits.length) return
+    const units = this.failedUnits
+    this.resetFailures()
+    this.status.failed = 0
+    this.status.running = true
     this.emitStatus()
+    await this.translateUnits(units, this.generation)
   }
 
   /**
@@ -212,6 +235,7 @@ export class PdfTranslationCoordinator {
 
   /** 翻到正在提前翻译的页面时保留这些请求，否则取消全部。 */
   leavePage(nextContext: string): void {
+    this.failedUnits = []
     const keepsPrefetch = !this.status.running
       && (this.prefetchContexts.has(nextContext) || this.currentContext === nextContext)
     if (keepsPrefetch) this.generation += 1
@@ -256,6 +280,7 @@ export class PdfTranslationCoordinator {
     const requestOptions = {
       allowBatch: true,
       priority,
+      stopOnRateLimit: true as const,
       sourceLangHint: direction.sourceLang,
       targetLangHint: direction.targetLang,
       diagnostics,
@@ -289,7 +314,19 @@ export class PdfTranslationCoordinator {
     this.emitStatus()
   }
 
+  /** 开始新一轮翻译：清掉上一轮的失败原因，并允许被限流的服务重新发送请求。 */
+  private resetFailures(): void {
+    this.failureReasons = []
+    this.retryAfterSeconds = undefined
+    clearRateLimitStop()
+  }
+
+  private recordFailure(error: unknown): void {
+    this.failureReasons.push(resolveTranslationFailureReason(error))
+    this.retryAfterSeconds ??= resolveRetryAfterSeconds(error)
+  }
+
   private emitStatus(): void {
-    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons) })
+    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons), retryAfterSeconds: this.retryAfterSeconds })
   }
 }

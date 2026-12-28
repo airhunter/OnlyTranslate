@@ -13,8 +13,10 @@ import {
   isUnitVisible,
   type EbookTranslationUnit,
 } from './unitizer';
+import { clearRateLimitStop } from '@/entrypoints/utils/rateLimitStop';
 import {
   mostCommonFailureReason,
+  resolveRetryAfterSeconds,
   resolveTranslationFailureReason,
   type TranslationFailureReason,
 } from '@/entrypoints/utils/translationFailure';
@@ -32,11 +34,14 @@ export interface EbookTranslationStatus {
   running: boolean;
   /** 有失败段落时，出现最多的失败原因。 */
   failureReason?: TranslationFailureReason;
+  /** 被限流时，服务建议的等待秒数。 */
+  retryAfterSeconds?: number;
 }
 
 type Translate = (origin: string, context: TranslationPromptContext, options: {
   allowBatch: true;
   priority: TranslationPriority;
+  stopOnRateLimit: true;
   useCache?: boolean;
   diagnostics?: TranslationDiagnosticContext;
 }) => Promise<string>;
@@ -78,6 +83,7 @@ export class EbookTranslationCoordinator {
   private readonly cacheTranslation: (origin: string, result: string, context: TranslationPromptContext) => void;
   private diagnosticContext?: TranslationDiagnosticContext;
   private failureReasons: TranslationFailureReason[] = [];
+  private retryAfterSeconds?: number;
   private chapterHref?: string;
   private prefetchHref?: string;
   // 保存进行中和已完成的提前翻译：换到该章时直接接上，关闭翻译缓存的用户也不会重复请求。
@@ -107,7 +113,7 @@ export class EbookTranslationCoordinator {
     this.installStyles(document);
     applyEbookDisplayMode(document, displayMode);
     this.units = collectEbookTranslationUnits(document);
-    this.failureReasons = [];
+    this.resetFailures();
     this.status = { total: this.units.length, completed: 0, failed: 0, running: this.units.length > 0 };
     this.emitStatus();
 
@@ -130,7 +136,7 @@ export class EbookTranslationCoordinator {
       startedAt: Date.now(),
     };
     const ordered = [...this.units].sort((left, right) => Number(isUnitVisible(right)) - Number(isUnitVisible(left)));
-    this.failureReasons = [];
+    this.resetFailures();
     this.status = { total: ordered.length, completed: 0, failed: 0, running: true };
     this.emitStatus();
 
@@ -144,7 +150,7 @@ export class EbookTranslationCoordinator {
         return { unit, ...result };
       } catch (error) {
         if (generation === this.generation && !isTranslationCancelledError(error)) {
-          this.failureReasons.push(resolveTranslationFailureReason(error));
+          this.recordFailure(error);
           this.status.failed += 1;
           this.emitStatus();
         }
@@ -269,7 +275,7 @@ export class EbookTranslationCoordinator {
     if (failed.length === 0) return;
     const generation = this.generation;
     this.status.failed -= failed.length;
-    this.failureReasons = [];
+    this.resetFailures();
     this.status.running = true;
     this.emitStatus();
     await Promise.allSettled(failed.map(unit => this.translateUnit(unit, generation)));
@@ -300,7 +306,7 @@ export class EbookTranslationCoordinator {
     } catch (error) {
       if (generation !== this.generation || isTranslationCancelledError(error)) return;
       unit.failed = true;
-      this.failureReasons.push(resolveTranslationFailureReason(error));
+      this.recordFailure(error);
       this.status.failed += 1;
       this.emitStatus();
     }
@@ -323,6 +329,7 @@ export class EbookTranslationCoordinator {
     const translateOptions = {
       allowBatch: true as const,
       priority,
+      stopOnRateLimit: true as const,
       diagnostics,
       ...(useCache ? {} : { useCache: false }),
     };
@@ -379,7 +386,19 @@ export class EbookTranslationCoordinator {
     document.head.append(style);
   }
 
+  /** 开始新一轮翻译：清掉上一轮的失败原因，并允许被限流的服务重新发送请求。 */
+  private resetFailures(): void {
+    this.failureReasons = [];
+    this.retryAfterSeconds = undefined;
+    clearRateLimitStop();
+  }
+
+  private recordFailure(error: unknown): void {
+    this.failureReasons.push(resolveTranslationFailureReason(error));
+    this.retryAfterSeconds ??= resolveRetryAfterSeconds(error);
+  }
+
   private emitStatus(): void {
-    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons) });
+    this.options.onStatus?.({ ...this.status, failureReason: mostCommonFailureReason(this.failureReasons), retryAfterSeconds: this.retryAfterSeconds });
   }
 }

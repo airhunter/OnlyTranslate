@@ -30,6 +30,9 @@ import {
 import { resolveTranslationDirection, shouldTranslateText } from "@/entrypoints/utils/translationDirection";
 import { createTranslationDiagnosticId } from '@/entrypoints/utils/translationDiagnostics';
 import { t } from '@/entrypoints/utils/i18n/page';
+import { hideRateLimitNotice, showRateLimitNotice } from '@/entrypoints/main/rateLimitNotice';
+import { clearRateLimitStop } from '@/entrypoints/utils/rateLimitStop';
+import { resolveTranslationFailureReason } from '@/entrypoints/utils/translationFailure';
 import { type TranslationPromptContext } from '@/entrypoints/utils/translationPrompt';
 import {
     hasTranslationOnlyRecord,
@@ -118,6 +121,7 @@ let pageTranslationStatus: PageTranslationStatus = { phase: 'idle' };
 function reportPageTranslation(status: PageTranslationStatus): void {
     if (status.phase === pageTranslationStatus.phase
         && (!('source' in status) || ('source' in pageTranslationStatus && status.source === pageTranslationStatus.source))
+        && (status.phase !== 'failed' || (pageTranslationStatus.phase === 'failed' && status.reason === pageTranslationStatus.reason))
         && (status.phase !== 'empty' || (pageTranslationStatus.phase === 'empty' && status.reason === pageTranslationStatus.reason))) return;
     pageTranslationStatus = status;
     publishPageTranslationStatus(status);
@@ -248,6 +252,7 @@ function stopForInvalidatedExtensionContext(error: unknown, failedNode: HTMLElem
     clearStaleBilingualTranslationMarkers();
     translationState.shadowRoots.forEach(root => clearStaleBilingualTranslationMarkers(root));
     removeShadowTranslationStyles();
+    hideRateLimitNotice();
     showExtensionReloadedTip();
     return true;
 }
@@ -258,9 +263,11 @@ interface AutoTranslateTarget {
     grabOptions?: GrabAllNodeOptions;
 }
 
-type TranslationRequestOptions = Pick<TranslateOptions, 'allowBatch' | 'priority' | 'diagnostics'> & {
+type TranslationRequestOptions = Pick<TranslateOptions, 'allowBatch' | 'priority' | 'diagnostics' | 'stopOnRateLimit'> & {
     validateTarget?: () => boolean;
     onPageResult?: (result: 'visible' | 'failed') => void;
+    /** 整页翻译被限流时统一处理，不在段落上单独报错。 */
+    onRateLimited?: (error: unknown) => void;
     allowedPageTranslateRoot?: Element;
     retryPageTarget?: (retry: () => Promise<void>) => void;
 };
@@ -409,6 +416,7 @@ function clearStaleBilingualTranslationMarkers(root: ParentNode = document.body)
 export function restoreOriginalContent() {
     // 取消所有等待中的翻译任务
     cancelAllTranslations();
+    hideRateLimitNotice();
     translationState.targetCollectionController?.abort();
     translationState.targetCollectionController = null;
     setAutoTranslating(false);
@@ -570,9 +578,11 @@ async function startAutoTranslation(
     const visibleTargets = new Set<Element>();
     const failedTargets = new Set<Element>();
     const isCurrentSession = () => translationState.isAutoTranslating && sessionVersion === translationState.sessionVersion;
+    let rateLimitPaused = false;
     const updatePageStatus = () => {
         if (!isCurrentSession()) return;
         if (visibleTargets.size) reportPageTranslation({ phase: 'translated' });
+        else if (rateLimitPaused) reportPageTranslation({ phase: 'failed', source, reason: 'rate-limit' });
         else if (outstanding.size) reportPageTranslation({ phase: 'pending', source });
         else if (failedTargets.size) reportPageTranslation({ phase: 'failed', source });
         else reportPageTranslation({
@@ -619,7 +629,8 @@ async function startAutoTranslation(
         activeObserver?: IntersectionObserver,
         requestOptions: TranslationRequestOptions = { allowBatch: true, priority: 'high' }
     ): Promise<void> => {
-        if (!isCurrentSession()) return Promise.resolve();
+        // 限流暂停期间保留观察，用户选择继续后再翻译。
+        if (!isCurrentSession() || rateLimitPaused) return Promise.resolve();
         if (!(node instanceof HTMLElement)) {
             settleTarget(node);
             return Promise.resolve();
@@ -690,6 +701,8 @@ async function startAutoTranslation(
 
         const translationOptions: TranslationRequestOptions = {
             ...requestOptions, validateTarget, allowedPageTranslateRoot, diagnostics: diagnosticContext,
+            stopOnRateLimit: true,
+            onRateLimited: pauseForRateLimit,
             onPageResult(result) {
                 if (!isCurrentSession() || outstanding.get(node) !== currentTicket) return;
                 if (result === 'failed') failedTargets.add(node);
@@ -701,6 +714,7 @@ async function startAutoTranslation(
             },
             retryPageTarget(retry) {
                 if (!isCurrentSession()) return;
+                resumeAfterRateLimit();
                 failedTargets.delete(node);
                 const ticket = Symbol();
                 currentTicket = ticket;
@@ -753,7 +767,7 @@ async function startAutoTranslation(
     };
 
     const scheduleBackgroundTranslation = (delay = BACKGROUND_TRANSLATION_INTERVAL): void => {
-        if (!isCurrentSession() || translationState.backgroundTimer !== null) return;
+        if (!isCurrentSession() || rateLimitPaused || translationState.backgroundTimer !== null) return;
         translationState.backgroundTimer = setTimeout(runBackgroundTranslation, delay);
     };
 
@@ -761,7 +775,7 @@ async function startAutoTranslation(
         if (!isCurrentSession()) return;
         translationState.backgroundTimer = null;
 
-        while (activeBackgroundAutoTranslations < getBackgroundTranslationSlotLimit()) {
+        while (!rateLimitPaused && activeBackgroundAutoTranslations < getBackgroundTranslationSlotLimit()) {
             const node = takeNextBackgroundNode();
             if (!node) return;
 
@@ -777,6 +791,31 @@ async function startAutoTranslation(
             });
         }
     };
+
+    function pauseForRateLimit(error: unknown): void {
+        if (!isCurrentSession() || rateLimitPaused) return;
+        rateLimitPaused = true;
+        updatePageStatus();
+        showRateLimitNotice(error, resumeAfterRateLimit);
+    }
+
+    // 已有译文保留，只重新安排还没有翻译的段落。
+    function resumeAfterRateLimit(): void {
+        if (!isCurrentSession() || !rateLimitPaused) return;
+        rateLimitPaused = false;
+        clearRateLimitStop();
+        hideRateLimitNotice();
+        nodes.forEach(node => {
+            if (!node.isConnected || node.hasAttribute(TRANSLATED_ATTR)) return;
+            if (!outstanding.has(node)) outstanding.set(node, Symbol());
+            // 重新观察才会再次收到已在可视区内的通知。
+            translationState.observer?.unobserve(node);
+            observeAutoNode(node);
+        });
+        backgroundCursor = 0;
+        updatePageStatus();
+        scheduleBackgroundTranslation();
+    }
 
     scheduleBackgroundTranslation(BACKGROUND_TRANSLATION_START_DELAY);
 
@@ -1289,7 +1328,7 @@ function getPageTargetRetry(
 }
 
 function bilingualTranslate(node: HTMLElement, nodeOuterHTML: string, options: TranslationRequestOptions = {}): Promise<void> {
-    const { validateTarget, onPageResult, allowedPageTranslateRoot, retryPageTarget: _retryPageTarget, ...translateOptions } = options;
+    const { validateTarget, onPageResult, onRateLimited, allowedPageTranslateRoot, retryPageTarget: _retryPageTarget, ...translateOptions } = options;
     const preserveParagraphs = shouldPreserveBilingualParagraphs(node);
     const excludeElement = allowedPageTranslateRoot || preserveParagraphs ? isManualPageExcludedText : undefined;
     const full = isFullPageTranslation();
@@ -1383,6 +1422,12 @@ function bilingualTranslate(node: HTMLElement, nodeOuterHTML: string, options: T
                 clearUnfinishedAutoTranslation(node);
                 return;
             }
+            if (onRateLimited && resolveTranslationFailureReason(error) === 'rateLimit') {
+                translationState.htmlSet.delete(nodeOuterHTML);
+                clearUnfinishedAutoTranslation(node);
+                onRateLimited(error);
+                return;
+            }
             insertFailedTip(node, error.toString() || "翻译失败", spinner,
                 getPageTargetRetry(node, attempt, options, () => handleBilingualTranslation(node, false, options)));
             onPageResult?.('failed');
@@ -1392,7 +1437,7 @@ function bilingualTranslate(node: HTMLElement, nodeOuterHTML: string, options: T
 export function singleTranslate(node: HTMLElement, options: TranslationRequestOptions = {}): Promise<void> {
     const nodeOuterHTML = node.outerHTML;
     const plainOrigin = getTranslatableText(node);
-    const { validateTarget, onPageResult, allowedPageTranslateRoot, retryPageTarget: _retryPageTarget, ...translateOptions } = options;
+    const { validateTarget, onPageResult, onRateLimited, allowedPageTranslateRoot, retryPageTarget: _retryPageTarget, ...translateOptions } = options;
     const attempt = captureTranslationAttempt(node, plainOrigin, validateTarget);
     const inlineLinks = getSmartInlineLinkResolver(node, getCurrentTranslationScope());
     const prepared = prepareTranslationOnly(node, inlineLinks || allowedPageTranslateRoot
@@ -1466,6 +1511,12 @@ export function singleTranslate(node: HTMLElement, options: TranslationRequestOp
             if (isTranslationCancelledError(error)) {
                 translationState.htmlSet.delete(nodeOuterHTML);
                 clearUnfinishedAutoTranslation(node);
+                return;
+            }
+            if (onRateLimited && resolveTranslationFailureReason(error) === 'rateLimit') {
+                translationState.htmlSet.delete(nodeOuterHTML);
+                clearUnfinishedAutoTranslation(node);
+                onRateLimited(error);
                 return;
             }
             insertFailedTip(node, error.toString() || "翻译失败", spinner,

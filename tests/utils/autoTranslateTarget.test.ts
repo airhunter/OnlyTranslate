@@ -70,6 +70,7 @@ import {
   TRANSLATED_ID_ATTR
 } from '@/entrypoints/main/translationTarget/constants'
 import { siteProfiles } from '@/entrypoints/main/siteProfiles'
+import { RATE_LIMIT_NOTICE_ID } from '@/entrypoints/main/rateLimitNotice'
 import { translateText } from '@/entrypoints/utils/translateApi'
 import { resolveTranslationDirection, shouldTranslateText } from '@/entrypoints/utils/translationDirection'
 import { cache } from '@/entrypoints/utils/cache'
@@ -3473,6 +3474,51 @@ describe('resolveAutoTranslateTarget behavior', () => {
         restoreOriginalContent()
         retry()
         expect(vi.mocked(translateText).mock.calls).toHaveLength(2)
+      } finally { cleanup() }
+    })
+
+    it('pauses the page once when rate limited and continues only with untranslated text', async () => {
+      setup()
+      document.documentElement.removeAttribute('translate')
+      document.body.innerHTML = '<p id="a">The first public paragraph.</p><p id="b">The second public paragraph.</p><p id="c">The third public paragraph.</p>'
+      vi.mocked(translateText).mockImplementation(async text => {
+        if (text.includes('first')) return '第一段译文。'
+        throw new Error('Translation failed: 429 Too Many Requests Retry-After: 30')
+      })
+      const notice = () => document.getElementById(RATE_LIMIT_NOTICE_ID)?.shadowRoot
+      try {
+        autoTranslateEnglishPage('full', true)
+        await vi.waitFor(() => expect(notice()).toBeTruthy())
+        expect(document.querySelectorAll(`#${RATE_LIMIT_NOTICE_ID}`)).toHaveLength(1)
+        expect(notice()!.textContent).toContain('30')
+        expect(mockInsertFailedTip).not.toHaveBeenCalled()
+        await vi.waitFor(() => expect(readPageTranslationStatus()).toEqual({ phase: 'translated' }))
+        expect(document.getElementById('b')!.hasAttribute(TRANSLATED_ATTR)).toBe(false)
+        expect(document.getElementById('b')!.textContent).toBe('The second public paragraph.')
+
+        vi.mocked(translateText).mockClear()
+        vi.mocked(translateText).mockResolvedValue('其余译文。')
+        notice()!.querySelector<HTMLElement>('.continue')!.click()
+        expect(notice()).toBeFalsy()
+        await vi.waitFor(() => expect(document.querySelectorAll(`.${BILINGUAL_CONTENT_CLASS}`)).toHaveLength(3))
+        expect(vi.mocked(translateText).mock.calls.map(([text]) => text).sort()).toEqual([
+          'The second public paragraph.', 'The third public paragraph.',
+        ])
+        expect(document.getElementById('a')!.textContent).toContain('第一段译文。')
+      } finally { cleanup() }
+    })
+
+    it('reports a paused page and removes the notice when translation is restored', async () => {
+      setup()
+      document.documentElement.removeAttribute('translate')
+      document.body.innerHTML = '<p>The only public paragraph.</p>'
+      vi.mocked(translateText).mockRejectedValue(new Error('Translation failed: 429 Too Many Requests'))
+      try {
+        autoTranslateEnglishPage('full', true)
+        await vi.waitFor(() => expect(readPageTranslationStatus())
+          .toEqual({ phase: 'failed', source: 'manual', reason: 'rate-limit' }))
+        restoreOriginalContent()
+        expect(document.getElementById(RATE_LIMIT_NOTICE_ID)).toBeNull()
       } finally { cleanup() }
     })
 

@@ -2,6 +2,7 @@ import {config} from "@/entrypoints/utils/config";
 import {t} from "@/entrypoints/utils/i18n";
 import { assertSingleTranslationMessage } from "./types";
 import type { TranslationServiceMessage, TranslationServiceResult } from "./types";
+import { retryAfterDetail } from "./retryAfter";
 
 const MICROSOFT_TRANSLATE_URL = "https://edge.microsoft.com/translate/translatetext";
 
@@ -56,7 +57,7 @@ async function microsoft(message: TranslationServiceMessage): Promise<Translatio
         const responseBody = await resp.text().catch(() => '');
         const detail = responseBody ? ` body: ${responseBody}` : '';
         throw new MicrosoftEndpointUnavailableError(
-            `${t('runtime.microsoftEndpointUnavailable')}: HTTP ${resp.status} ${resp.statusText}${detail}`,
+            `${t('runtime.microsoftEndpointUnavailable')}: HTTP ${resp.status} ${resp.statusText}${retryAfterDetail(resp)}${detail}`,
         );
     }
 

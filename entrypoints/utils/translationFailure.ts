@@ -14,7 +14,7 @@ export type TranslationFailureReason =
   | 'invalidResponse'
   | 'unknown'
 
-type Translate = (key: string, params?: Record<string, unknown>) => string
+type Translate = (key: string, params?: Record<string, string | number>) => string
 
 /** 把翻译错误归为用户能看懂、能处理的原因；错误原文可能包含服务端返回的内容，不直接展示。 */
 export function resolveTranslationFailureReason(error: unknown): TranslationFailureReason {
@@ -32,6 +32,15 @@ export function resolveTranslationFailureReason(error: unknown): TranslationFail
   if (type === 'provider_5xx' || type === 'microsoft_endpoint_unavailable' || type === 'http_404') return 'unavailable'
   if (type === 'response_parse') return 'invalidResponse'
   return 'unknown'
+}
+
+/** 服务端建议的等待秒数；没有给出时返回 undefined。 */
+export function resolveRetryAfterSeconds(error: unknown): number | undefined {
+  const message = error instanceof Error ? error.message : String(error ?? '')
+  // Gemini 不返回 Retry-After 响应头，而是在正文里给出 retryDelay。
+  const match = /Retry-After: (\d+)/.exec(message) ?? /"retryDelay"\s*:\s*"(\d+)/.exec(message)
+  const seconds = Number(match?.[1])
+  return seconds > 0 ? seconds : undefined
 }
 
 /** 同一页的失败原因可能不同，取出现最多的一个。 */
@@ -53,10 +62,27 @@ function serviceName(config: Pick<Config, 'service' | 'customProviders'>, t: Tra
     || service
 }
 
+/** 服务没有给出等待时间时，按 1 分钟估计。 */
+function formatWait(seconds: number | undefined, t: Translate): string {
+  const wait = seconds ?? 60
+  return wait < 60
+    ? t('translationFailure.waitSeconds', { count: wait })
+    : t('translationFailure.waitMinutes', { count: Math.ceil(wait / 60) })
+}
+
 export function formatTranslationFailure(
   reason: TranslationFailureReason,
   config: Pick<Config, 'service' | 'customProviders'>,
   t: Translate,
+  /** paused：整页翻译已停下，等用户决定是否继续。 */
+  rateLimit: { retryAfterSeconds?: number, paused?: boolean } = {},
 ): string {
-  return t(`translationFailure.${reason}`, { service: serviceName(config, t) })
+  const service = serviceName(config, t)
+  if (reason === 'rateLimit') {
+    return t(rateLimit.paused ? 'translationFailure.rateLimitPaused' : 'translationFailure.rateLimit', {
+      service,
+      wait: formatWait(rateLimit.retryAfterSeconds, t),
+    })
+  }
+  return t(`translationFailure.${reason}`, { service })
 }

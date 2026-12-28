@@ -5,7 +5,8 @@ type PageTranslationSource = 'auto' | 'manual';
 
 export type PageTranslationStatus =
     | { phase: 'idle' | 'translated' }
-    | { phase: 'pending' | 'failed'; source: PageTranslationSource }
+    | { phase: 'pending'; source: PageTranslationSource }
+    | { phase: 'failed'; source: PageTranslationSource; reason?: 'rate-limit' }
     | { phase: 'empty'; source: PageTranslationSource; reason: 'page-opt-out' | 'no-targets' | 'no-output' };
 
 type PageStatusWindow = Window & { __onlyTranslatePageStatus?: PageTranslationStatus };
@@ -41,7 +42,8 @@ export function canRestorePage(status: PageTranslationStatus): boolean {
 }
 
 export function pageTranslationMessage(status: PageTranslationStatus) {
-    if (status.phase === 'failed') return 'runtime.pageTranslation.failed';
+    if (status.phase === 'failed') return status.reason === 'rate-limit'
+        ? 'runtime.pageTranslation.rateLimited' : 'runtime.pageTranslation.failed';
     if (status.phase !== 'empty') return null;
     if (status.reason === 'page-opt-out') return 'runtime.pageTranslation.optOut';
     if (status.reason === 'no-targets') return 'runtime.pageTranslation.noTargets';

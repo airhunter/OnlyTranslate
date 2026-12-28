@@ -4,6 +4,7 @@ import { config } from "@/entrypoints/utils/config";
 import { contentPostHandler } from "@/entrypoints/utils/check";
 import { t } from "@/entrypoints/utils/i18n";
 import type { TranslationServiceMessage, TranslationServiceResult } from "./types";
+import { retryAfterDetail } from "./retryAfter";
 import { isBatchTranslationMessage, logBatchTranslationRequest, parseBatchTranslationContent } from "./batch";
 import { isSubtitleBatchTranslationMessage, parseSubtitleTranslationContent } from './subtitle'
 
@@ -44,7 +45,7 @@ async function deepseek(message: TranslationServiceMessage): Promise<Translation
         });
 
         if (!resp.ok) {
-            throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: ` body: ${await resp.text()}` }));
+            throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: `${retryAfterDetail(resp)} body: ${await resp.text()}` }));
         }
 
         const result = await resp.json();

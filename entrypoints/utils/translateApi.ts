@@ -17,6 +17,8 @@ import {
 import browser from 'webextension-polyfill';
 import { config } from './config';
 import { cache } from './cache';
+import { clearRateLimitStop, getRateLimitStopError, stopForRateLimit } from './rateLimitStop';
+import { resolveRetryAfterSeconds, resolveTranslationFailureReason } from './translationFailure';
 import { storage } from '@wxt-dev/storage';
 import { isSameTranslationLanguage, resolveTranslationDirection } from './translationDirection';
 import { t } from './i18n';
@@ -42,6 +44,8 @@ import {
 // 调试相关
 const isDev = process.env.NODE_ENV === 'development';
 const MAX_RETRY_DELAY = 30000;
+// 默认三次重试共等待约 7 秒；服务要求等更久时，重试只会白白多发请求。
+const MAX_RATE_LIMIT_RETRY_WAIT_SECONDS = 7;
 const BATCH_TRANSLATION_SERVICES = new Set<string>([
   services.openai,
   services.moonshot,
@@ -208,8 +212,13 @@ export function isRetryableTranslationError(error: unknown): boolean {
   return /(?:timeout|timed out|network|failed to fetch|load failed|connection|econn|socket|temporarily unavailable|超时|网络|连接|暂时不可用)/.test(message);
 }
 
+function isRateLimitError(error: unknown): boolean {
+  return resolveTranslationFailureReason(error) === 'rateLimit';
+}
+
 function canRetryTranslationError(error: unknown, retryCount: number, maxRetries: number): boolean {
   if (!isRetryableTranslationError(error)) return false;
+  if (isRateLimitError(error) && (resolveRetryAfterSeconds(error) ?? 0) > MAX_RATE_LIMIT_RETRY_WAIT_SECONDS) return false;
   const message = getTranslationErrorMessage(error).toLowerCase();
   const effectiveMaxRetries = /(?:timeout|timed out|超时)/.test(message)
     ? Math.min(maxRetries, 1)
@@ -409,6 +418,7 @@ export async function translateText(
     allowBatch = false,
     priority = 'normal',
     fastMode = false,
+    stopOnRateLimit = false,
     sourceLangHint,
     targetLangHint,
     signal,
@@ -476,6 +486,13 @@ export async function translateText(
     }
   }
 
+  const requestService = config.service;
+  const assertNotStoppedByRateLimit = () => {
+    const stopError = stopOnRateLimit ? getRateLimitStopError(requestService) : undefined;
+    if (stopError) throw stopError;
+  };
+  assertNotStoppedByRateLimit();
+
   // 增加翻译计数
   config.count++;
   // 保存配置以确保计数持久化
@@ -487,6 +504,7 @@ export async function translateText(
     const queuedAt = Date.now();
     return enqueueTranslation(async () => {
     const translationTask = async (retryCount: number = 0): Promise<string> => {
+      assertNotStoppedByRateLimit();
       try {
         assertSignalNotAborted(signal);
         assertNotCancelled(requestGeneration);
@@ -522,6 +540,9 @@ export async function translateText(
           return translationTask(retryCount + 1);
         }
 
+        if (stopOnRateLimit && requestGeneration === cancellationGeneration && isRateLimitError(error)) {
+          stopForRateLimit(requestService, error);
+        }
         throw error;
       }
     };
@@ -533,6 +554,7 @@ export async function translateText(
   const executeBatchTranslation = (texts: string[]): Promise<string[]> => {
     const queuedAt = Date.now();
     return enqueueTranslation(async () => {
+    assertNotStoppedByRateLimit();
     assertSignalNotAborted(signal);
     assertNotCancelled(requestGeneration);
     const response = await withRequestTimeout(
@@ -632,6 +654,7 @@ export function cancelAllTranslations() {
     console.log('[翻译API] 取消所有等待中的翻译任务');
   }
   cancellationGeneration += 1;
+  clearRateLimitStop();
   inFlightTranslations.clear();
   clearTranslationQueue();
   clearBatchTranslationQueue(new TranslationCancelledError());
@@ -653,6 +676,8 @@ export interface TranslateOptions {
   allowBatch?: boolean;
   /** 翻译请求优先级：可视区为 high，后台预热为 background */
   priority?: TranslationPriority;
+  /** 整页类翻译使用：重试后仍被限流时，其余段落不再发送请求，直接以同一错误结束。 */
+  stopOnRateLimit?: boolean;
   /** 低延迟翻译模式：服务适配器应关闭或压低 Thinking/Reasoning */
   fastMode?: boolean;
   /** 文档级场景提供的源语言提示，避免短句被逐段误判语言。 */

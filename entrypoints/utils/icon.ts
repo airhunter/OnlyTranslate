@@ -8,7 +8,7 @@ import {
 import { config } from "@/entrypoints/utils/config";
 import { styles } from "@/entrypoints/utils/constant";
 import { services, options } from "./option";
-import { isContentSafetyError } from "./contentSafetyError";
+import { formatTranslationFailure, resolveRetryAfterSeconds, resolveTranslationFailureReason } from "./translationFailure";
 import { t } from "@/entrypoints/utils/i18n/page";
 
 const icon = {
@@ -89,8 +89,11 @@ function handleErrorClick(errMsg: string) {
     event.preventDefault();
     event.stopPropagation();
 
-    if (isContentSafetyError(errMsg)) {
-      sendWarningMessage(t("translationFailure.contentFilter"));
+    const reason = resolveTranslationFailureReason(errMsg);
+    if (reason === "contentFilter" || reason === "rateLimit") {
+      sendWarningMessage(formatTranslationFailure(reason, config, t, {
+        retryAfterSeconds: resolveRetryAfterSeconds(errMsg),
+      }));
       return;
     }
 

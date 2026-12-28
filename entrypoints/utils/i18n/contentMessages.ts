@@ -2,7 +2,14 @@ import { pageTranslationMessages } from './pageTranslationMessages'
 
 export const contentMessages = {
   'zh-CN': {
-    translationFailure: { contentFilter: 'AI 服务商的内容安全审核拒绝了这段内容，因此没有返回译文。这不是扩展故障，可更换翻译服务或模型后重试。' },
+    translationFailure: { contentFilter: 'AI 服务商的内容安全审核拒绝了这段内容，因此没有返回译文。这不是扩展故障，可更换翻译服务或模型后重试。',
+      google: 'Google 翻译',
+      microsoft: '微软翻译',
+      chrome: 'Chrome 内置翻译',
+      rateLimit: '{service}：厂商服务限流，暂时无法翻译。建议等待{wait}后再试，或更换翻译服务。',
+      waitSeconds: '约 {count} 秒',
+      waitMinutes: '约 {count} 分钟',
+   },
     popup: { smartScope: '识文', fullScope: '全页', service: '翻译服务', ebooksTab: '阅读' },
     pdf: { openCurrent: '用只译阅读此 PDF' },
     selection: {
@@ -36,7 +43,7 @@ export const contentMessages = {
     },
     runtime: {
       retry: '重试', errorReason: '错误原因', tokenInvalid: 'Token 似乎有点问题，请前往设置页面重新配置后再试。',
-      rateLimited: '你的请求频率过高，被【{service}】拒绝了，请稍后再试吧~', networkUnstable: '网络连接好像不稳定，请检查网络后再试。',
+      rateLimited: '【{service}】限制了本次请求，可能是额度或用量已达上限，请稍后再试或更换翻译服务。', networkUnstable: '网络连接好像不稳定，请检查网络后再试。',
       modelInvalid: '模型配置可能有误，请前往设置页面进行检查和调整。', timeout: '请求超时啦，请稍后再试一次。',
       unknownFailure: '出现了未知错误，请前往开源社区联系开发者吧~', serviceNotConfigured: '当前服务尚未配置，请前往设置页配置访问令牌后再试。',
       modelNotConfigured: '当前服务尚未配置模型，请前往设置页选择模型后再试。',
@@ -46,7 +53,7 @@ export const contentMessages = {
       floatingToolbar: { open: '打开页面翻译工具', translate: '翻译', restore: '还原', more: '更多' },
       inputTranslationTranslating: '正在生成译文候选…', inputTranslationCandidate: '译文候选',
       inputTranslationAccept: '接受', inputTranslationCancel: '取消', inputTranslationUnchanged: '当前内容无需翻译',
-      inputTranslationFailed: '输入框翻译失败', inputTranslationRateLimited: '翻译服务请求过多，请稍后重试或切换服务',
+      inputTranslationFailed: '输入框翻译失败', inputTranslationRateLimited: '厂商服务限流，请稍后重试或切换服务',
       inputTranslationReloadPage: '扩展已更新或重新加载，请刷新当前网页以继续使用',
       inputTranslationUnsupportedEditor: '暂不支持此编辑器，请使用普通输入框或 CodeMirror 5',
       translationRequestTimeout: '翻译请求超时'
@@ -54,7 +61,14 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: '翻译目标语言' } }
   },
   'en-US': {
-    translationFailure: { contentFilter: "The AI provider's content safety filter rejected this text, so no translation was returned. This is not an extension error. Try another translation service or model." },
+    translationFailure: { contentFilter: "The AI provider's content safety filter rejected this text, so no translation was returned. This is not an extension error. Try another translation service or model.",
+      google: 'Google Translate',
+      microsoft: 'Microsoft Translator',
+      chrome: 'Chrome built-in translation',
+      rateLimit: '{service}: the provider is limiting requests, so translation is temporarily unavailable. Wait {wait} and try again, or switch services.',
+      waitSeconds: 'about {count} sec',
+      waitMinutes: 'about {count} min',
+   },
     popup: { smartScope: 'Smart', fullScope: 'Full page', service: 'Translation service', ebooksTab: 'Reading' },
     pdf: { openCurrent: 'Read this PDF with OnlyTranslate' },
     selection: {
@@ -93,7 +107,7 @@ export const contentMessages = {
     },
     runtime: {
       retry: 'Retry', errorReason: 'Error reason', tokenInvalid: 'The token seems invalid. Reconfigure it in Settings and try again.',
-      rateLimited: 'Your request rate is too high and was rejected by {service}. Please try again later.',
+      rateLimited: '{service} limited this request, possibly because a quota or usage cap was reached. Try again later or switch services.',
       networkUnstable: 'The network connection seems unstable. Check your network and try again.',
       modelInvalid: 'The model configuration may be incorrect. Check it in Settings.',
       timeout: 'The request timed out. Please try again later.',
@@ -108,7 +122,7 @@ export const contentMessages = {
       inputTranslationTranslating: 'Generating a translation suggestion…', inputTranslationCandidate: 'Translation suggestion',
       inputTranslationAccept: 'Accept', inputTranslationCancel: 'Cancel', inputTranslationUnchanged: 'This text does not need translation',
       inputTranslationFailed: 'Input translation failed',
-      inputTranslationRateLimited: 'Too many translation requests. Try again later or switch services.',
+      inputTranslationRateLimited: 'The provider is limiting requests. Try again later or switch services.',
       inputTranslationReloadPage: 'The extension was updated or reloaded. Refresh this page to continue.',
       inputTranslationUnsupportedEditor: 'This editor is not supported yet. Use a standard input or CodeMirror 5.',
       translationRequestTimeout: 'Translation request timed out'
@@ -116,7 +130,14 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: 'Target language' } }
   },
   'zh-TW': {
-    translationFailure: { contentFilter: 'AI 服務商的內容安全審查拒絕了這段內容，因此沒有傳回譯文。這不是擴充功能故障，可更換翻譯服務或模型後重試。' },
+    translationFailure: { contentFilter: 'AI 服務商的內容安全審查拒絕了這段內容，因此沒有傳回譯文。這不是擴充功能故障，可更換翻譯服務或模型後重試。',
+      google: 'Google 翻譯',
+      microsoft: '微軟翻譯',
+      chrome: 'Chrome 內建翻譯',
+      rateLimit: '{service}：廠商服務限流，暫時無法翻譯。建議等待{wait}後再試，或更換翻譯服務。',
+      waitSeconds: '約 {count} 秒',
+      waitMinutes: '約 {count} 分鐘',
+   },
     popup: { smartScope: '識文', fullScope: '全頁', service: '翻譯服務', ebooksTab: '閱讀' },
     pdf: { openCurrent: '使用只譯閱讀此 PDF' },
     selection: {
@@ -150,7 +171,7 @@ export const contentMessages = {
     },
     runtime: {
       retry: '重試', errorReason: '錯誤原因', tokenInvalid: 'Token 似乎有點問題，請前往設定頁面重新設定後再試。',
-      rateLimited: '你的請求頻率過高，被【{service}】拒絕了，請稍後再試吧~',
+      rateLimited: '【{service}】限制了本次請求，可能是額度或用量已達上限，請稍後再試或更換翻譯服務。',
       networkUnstable: '網路連線似乎不穩定，請檢查網路後再試。', modelInvalid: '模型設定可能有誤，請前往設定頁面檢查和調整。',
       timeout: '請求逾時了，請稍後再試一次。', unknownFailure: '出現了未知錯誤，請前往開源社群聯絡開發者吧~',
       serviceNotConfigured: '目前服務尚未設定，請前往設定頁設定存取權杖後再試。',
@@ -161,7 +182,7 @@ export const contentMessages = {
       floatingToolbar: { open: '開啟頁面翻譯工具', translate: '翻譯', restore: '還原', more: '更多' },
       inputTranslationTranslating: '正在產生譯文候選…', inputTranslationCandidate: '譯文候選',
       inputTranslationAccept: '接受', inputTranslationCancel: '取消', inputTranslationUnchanged: '目前內容不需要翻譯',
-      inputTranslationFailed: '輸入框翻譯失敗', inputTranslationRateLimited: '翻譯服務請求過多，請稍後重試或切換服務',
+      inputTranslationFailed: '輸入框翻譯失敗', inputTranslationRateLimited: '廠商服務限流，請稍後重試或切換服務',
       inputTranslationReloadPage: '擴充功能已更新或重新載入，請重新整理目前網頁以繼續使用',
       inputTranslationUnsupportedEditor: '暫不支援此編輯器，請使用一般輸入框或 CodeMirror 5',
       translationRequestTimeout: '翻譯請求逾時'
@@ -169,7 +190,14 @@ export const contentMessages = {
     options: { interaction: { targetLanguage: '翻譯目標語言' } }
   },
   'ja-JP': {
-    translationFailure: { contentFilter: 'AI サービス提供元のコンテンツ安全審査により、この文章の翻訳が拒否されました。拡張機能の不具合ではありません。別の翻訳サービスまたはモデルでお試しください。' },
+    translationFailure: { contentFilter: 'AI サービス提供元のコンテンツ安全審査により、この文章の翻訳が拒否されました。拡張機能の不具合ではありません。別の翻訳サービスまたはモデルでお試しください。',
+      google: 'Google 翻訳',
+      microsoft: 'Microsoft 翻訳',
+      chrome: 'Chrome 内蔵翻訳',
+      rateLimit: '{service}：提供元の利用制限により、一時的に翻訳できません。{wait}待ってから再試行するか、翻訳サービスを変更してください。',
+      waitSeconds: '約 {count} 秒',
+      waitMinutes: '約 {count} 分',
+   },
     popup: { smartScope: '本文', fullScope: '全ページ', service: '翻訳サービス', ebooksTab: '読書' },
     pdf: { openCurrent: 'OnlyTranslate でこの PDF を読む' },
     selection: {
@@ -205,7 +233,7 @@ export const contentMessages = {
     },
     runtime: {
       retry: '再試行', errorReason: 'エラー理由', tokenInvalid: 'Token に問題があるようです。設定ページで再設定してからお試しください。',
-      rateLimited: 'リクエスト頻度が高すぎるため、{service} に拒否されました。しばらくしてから再試行してください。',
+      rateLimited: '{service} がこのリクエストを制限しました。利用枠や使用量の上限に達した可能性があります。しばらくしてから再試行するか、翻訳サービスを変更してください。',
       networkUnstable: 'ネットワーク接続が不安定なようです。確認してから再試行してください。',
       modelInvalid: 'モデル設定に問題がある可能性があります。設定ページで確認してください。',
       timeout: 'リクエストがタイムアウトしました。しばらくしてから再試行してください。',
@@ -219,7 +247,7 @@ export const contentMessages = {
       inputTranslationTranslating: '翻訳候補を作成しています…', inputTranslationCandidate: '翻訳候補',
       inputTranslationAccept: '適用', inputTranslationCancel: 'キャンセル', inputTranslationUnchanged: 'この内容は翻訳不要です',
       inputTranslationFailed: '入力欄の翻訳に失敗しました',
-      inputTranslationRateLimited: '翻訳リクエストが多すぎます。しばらく待つか、サービスを切り替えてください。',
+      inputTranslationRateLimited: '提供元の利用制限により翻訳できません。しばらく待つか、サービスを切り替えてください。',
       inputTranslationReloadPage: '拡張機能が更新または再読み込みされました。続行するにはページを更新してください。',
       inputTranslationUnsupportedEditor: 'このエディターはまだ対応していません。通常の入力欄または CodeMirror 5 を使用してください。',
       translationRequestTimeout: '翻訳リクエストがタイムアウトしました'

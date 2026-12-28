@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   formatTranslationFailure,
   mostCommonFailureReason,
+  resolveRetryAfterSeconds,
   resolveTranslationFailureReason,
 } from '../../entrypoints/utils/translationFailure'
+import { retryAfterDetail } from '../../entrypoints/service/retryAfter'
+import { setLocale } from '../../entrypoints/utils/i18n/locale'
+import { t } from '../../entrypoints/utils/i18n/page'
 
 describe('translation failure reasons', () => {
   it.each([
@@ -28,6 +32,27 @@ describe('translation failure reasons', () => {
     ['something else', 'unknown'],
   ])('maps "%s" to %s', (message, reason) => {
     expect(resolveTranslationFailureReason(new Error(message))).toBe(reason)
+  })
+
+  it('reads the suggested wait and falls back to about a minute', () => {
+    expect(resolveRetryAfterSeconds(new Error('翻译失败: 429  Retry-After: 30 body: x'))).toBe(30)
+    expect(resolveRetryAfterSeconds('429 body: {"retryDelay": "34.07s"}')).toBe(34)
+    expect(resolveRetryAfterSeconds('429 Too Many Requests')).toBeUndefined()
+
+    setLocale('zh-CN')
+    const config = { service: 'google', customProviders: [] }
+    expect(formatTranslationFailure('rateLimit', config, t, { paused: true }))
+      .toBe('Google 翻译：厂商服务限流，已暂停翻译。建议等待约 1 分钟后再继续，或更换翻译服务。')
+    expect(formatTranslationFailure('rateLimit', config, t, { retryAfterSeconds: 30 })).toContain('约 30 秒')
+    expect(formatTranslationFailure('rateLimit', config, t, { retryAfterSeconds: 90 })).toContain('约 2 分钟')
+  })
+
+  it('passes the Retry-After header on, as seconds or a date', () => {
+    const response = (value?: string) => new Response('', { headers: value ? { 'Retry-After': value } : {} })
+    expect(retryAfterDetail(response('30'))).toBe(' Retry-After: 30')
+    expect(retryAfterDetail(response(new Date(Date.now() + 60_000).toUTCString()))).toMatch(/^ Retry-After: (?:59|60)$/)
+    expect(retryAfterDetail(response())).toBe('')
+    expect(retryAfterDetail(response('soon'))).toBe('')
   })
 
   it('uses the most frequent reason', () => {

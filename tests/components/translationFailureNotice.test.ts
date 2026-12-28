@@ -17,7 +17,7 @@ describe('TranslationFailureNotice', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
 
     await wrapper.setProps({ status: { ...failed, running: true } })
-    expect(wrapper.text()).toContain('Google 翻译：请求过多')
+    expect(wrapper.text()).toContain('Google 翻译：厂商服务限流')
     expect(wrapper.findAll('button')).toHaveLength(2)
 
     await wrapper.setProps({ status: failed })

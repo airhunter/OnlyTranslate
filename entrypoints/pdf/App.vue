@@ -149,7 +149,7 @@
       </div>
     </header>
 
-    <TranslationFailureNotice v-if="pageCount && shouldTranslatePdfMode(displayMode)" :status="translationStatus" :config="config" @retry="startTranslation" />
+    <TranslationFailureNotice v-if="pageCount && shouldTranslatePdfMode(displayMode)" :status="translationStatus" :config="config" @retry="retryFailed" />
 
     <div v-if="libraryNotice" class="pdf-library-notice" role="status">
       <span>{{ libraryNotice }}</span>
@@ -1046,17 +1046,29 @@ function handleOriginalWheel(event: WheelEvent): void {
   originalZoomRenderTimer = window.setTimeout(() => void renderOriginalZoomAtAnchor(), 90)
 }
 
-async function startTranslation(): Promise<void> {
+function canTranslate(): boolean {
   if (!config.value.on) {
     translationNotice.value = t('pdf.translationDisabled')
-    return
+    return false
   }
   if (!isServiceConfigured(config.value.service, config.value)) {
     translationNotice.value = t('pdf.serviceNotConfigured')
-    return
+    return false
   }
+  return true
+}
+
+async function startTranslation(): Promise<void> {
+  if (!canTranslate()) return
   const generation = renderGeneration
   await coordinator.start(translationBlocks.value, pageTranslationContext(pageNumber.value), sourceUrl.value)
+  if (generation === renderGeneration) void prefetchFollowingPages()
+}
+
+async function retryFailed(): Promise<void> {
+  if (!canTranslate()) return
+  const generation = renderGeneration
+  await coordinator.retryFailed()
   if (generation === renderGeneration) void prefetchFollowingPages()
 }
 
@@ -1064,6 +1076,8 @@ async function startTranslation(): Promise<void> {
 async function prefetchFollowingPages(): Promise<void> {
   // 当前页一段都没译成时，多半是服务或额度问题，不再继续发送请求。
   if (translationStatus.running || (translationStatus.total > 0 && !translationStatus.completed)) return
+  // 已因限流停下，等用户决定是否继续。
+  if (translationStatus.failureReason === 'rateLimit') return
   const run = ++prefetchRun
   const generation = renderGeneration
   const currentPage = pageNumber.value

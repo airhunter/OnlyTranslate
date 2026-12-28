@@ -181,6 +181,33 @@ describe('PdfTranslationCoordinator', () => {
   })
 })
 
+describe('PdfTranslationCoordinator retryFailed', () => {
+  it('retries only the failed blocks, even after prefetching was cancelled', async () => {
+    let broken = true
+    const translate = vi.fn(async (text: string) => {
+      if (broken && text === 'Two') throw new Error('Translation failed: 402 Payment Required')
+      return `译文 ${text}`
+    })
+    const onTranslation = vi.fn()
+    const onStatus = vi.fn()
+    const coordinator = new PdfTranslationCoordinator({ translate, onTranslation, onStatus })
+    await coordinator.start([block('a', 'One'), block('b', 'Two')], 'Paper · page 1')
+    expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ completed: 1, failed: 1, failureReason: 'quota' }))
+
+    broken = false
+    coordinator.cancelPrefetch()
+    translate.mockClear()
+    await coordinator.retryFailed()
+    expect(translate.mock.calls.map(([text]) => text)).toEqual(['Two'])
+    expect(onTranslation).toHaveBeenLastCalledWith('b', '译文 Two')
+    expect(onStatus).toHaveBeenLastCalledWith({ total: 2, completed: 2, failed: 0, running: false })
+
+    translate.mockClear()
+    await coordinator.retryFailed()
+    expect(translate).not.toHaveBeenCalled()
+  })
+})
+
 describe('PdfTranslationCoordinator prefetch', () => {
   function setup(translate: (text: string) => Promise<string>, getVariant?: () => string) {
     const spy = vi.fn(translate)

@@ -5,6 +5,7 @@ import {config} from "@/entrypoints/utils/config";
 import {t} from "@/entrypoints/utils/i18n";
 import { assertSingleTranslationMessage } from "./types";
 import type { TranslationServiceMessage, TranslationServiceResult } from "./types";
+import { retryAfterDetail } from "./retryAfter";
 import { isSubtitleBatchTranslationMessage, parseSubtitleTranslationContent } from './subtitle'
 import { resolveCustomProviderEndpoint } from '@/entrypoints/utils/providerEndpoint'
 
@@ -40,7 +41,7 @@ async function claude(message: TranslationServiceMessage): Promise<TranslationSe
         });
 
         if (!resp.ok) {
-            throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: ` body: ${await resp.text()}` }));
+            throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: `${retryAfterDetail(resp)} body: ${await resp.text()}` }));
         }
 
         const result = await resp.json();

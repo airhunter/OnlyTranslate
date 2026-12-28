@@ -735,6 +735,8 @@ function canPrefetchNextChapter(href: string | undefined): href is string {
     && completed + failed >= total
     // 整章都没译成时，多半是服务或额度问题，不再继续发送请求。
     && (total === 0 || completed > 0)
+    // 已因限流停下，等用户决定是否继续。
+    && translationStatus.failureReason !== 'rateLimit'
     && controller.getChapterReadRatio() >= PREFETCH_READ_RATIO;
 }
 
@@ -776,7 +778,7 @@ async function retranslateCurrentChapter(): Promise<void> {
   const result = await coordinator.retranslate();
   if (result === 'failed') {
     const reason = translationStatus.failureReason;
-    translationNotice.value = [t('ebook.retranslateFailed'), reason && formatTranslationFailure(reason, config.value, t)]
+    translationNotice.value = [t('ebook.retranslateFailed'), reason && formatTranslationFailure(reason, config.value, t, translationStatus)]
       .filter(Boolean).join(' ');
   }
   if (result === 'empty') translationNotice.value = t('ebook.noTranslatableContent');

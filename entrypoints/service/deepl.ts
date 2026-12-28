@@ -4,6 +4,7 @@ import {config} from "@/entrypoints/utils/config";
 import {t} from "@/entrypoints/utils/i18n";
 import { assertSingleTranslationMessage } from "./types";
 import type { TranslationServiceMessage, TranslationServiceResult } from "./types";
+import { retryAfterDetail } from "./retryAfter";
 import { buildProviderContext } from '@/entrypoints/utils/translationPrompt'
 
 async function deepl(message: TranslationServiceMessage): Promise<TranslationServiceResult> {
@@ -35,7 +36,7 @@ async function deepl(message: TranslationServiceMessage): Promise<TranslationSer
         return result.translations[0].text
     } else {
         console.log(resp)
-        throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: '' }));
+        throw new Error(t('runtime.translateFailedStatus', { status: resp.status, statusText: resp.statusText, detail: retryAfterDetail(resp) }));
     }
 }
 

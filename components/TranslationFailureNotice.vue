@@ -1,8 +1,8 @@
 <template>
   <div v-if="visible" class="translation-failure" role="alert">
     <span>{{ message }}</span>
-    <button v-if="!status.running" type="button" @click="emit('retry')">{{ t('translationFailure.retry') }}</button>
-    <button type="button" @click="openSettings">{{ t('common.settings') }}</button>
+    <button v-if="!status.running" type="button" @click="emit('retry')">{{ t(rateLimited ? 'translationFailure.continue' : 'translationFailure.retry') }}</button>
+    <button type="button" @click="openSettings">{{ t(rateLimited ? 'translationFailure.switchService' : 'common.settings') }}</button>
     <button type="button" class="translation-failure__close" :aria-label="t('translationFailure.dismiss')" @click="dismissed = true">×</button>
   </div>
 </template>
@@ -15,7 +15,7 @@ import type { Config } from '@/entrypoints/utils/model'
 import { formatTranslationFailure, type TranslationFailureReason } from '@/entrypoints/utils/translationFailure'
 
 const props = defineProps<{
-  status: { failed: number, running: boolean, failureReason?: TranslationFailureReason }
+  status: { failed: number, running: boolean, failureReason?: TranslationFailureReason, retryAfterSeconds?: number }
   config: Config
 }>()
 const emit = defineEmits<{ retry: [] }>()
@@ -23,8 +23,12 @@ const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
 const dismissed = ref(false)
 const visible = computed(() => props.status.failed > 0 && Boolean(props.status.failureReason) && !dismissed.value)
+const rateLimited = computed(() => props.status.failureReason === 'rateLimit')
 const message = computed(() => props.status.failureReason
-  ? formatTranslationFailure(props.status.failureReason, props.config, t)
+  ? formatTranslationFailure(props.status.failureReason, props.config, t, {
+      retryAfterSeconds: props.status.retryAfterSeconds,
+      paused: true,
+    })
   : '')
 
 // 关闭后只在本页有效；重试或换页会重新计数，再失败时重新提示。
