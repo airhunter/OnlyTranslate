@@ -37,7 +37,7 @@ export const contentMessages = {
       subtitleFullscreen: '全屏观看（带翻译字幕）',
       subtitleExitFullscreen: '退出全屏',
       subtitleTranslationStarting: '正在准备翻译', subtitleTranslationCatchingUp: '正在追赶翻译，已准备未来 {seconds} 秒',
-      subtitleTranslationBuffered: '翻译已跟上', subtitleTranslationFailed: '翻译失败，当前显示原文',
+      subtitleTranslationBuffered: '翻译已跟上', subtitleTranslationFailed: '翻译失败，当前显示原文', subtitleRateLimited: '厂商服务限流，字幕翻译已暂停。关闭再打开字幕可继续',
       subtitleFastModeActive: 'FastMode 已生效', subtitleFastModeInactive: 'FastMode 未生效（可忽略）',
       subtitleForcedFastMode: '已自动切换速度优先'
     },
@@ -101,7 +101,7 @@ export const contentMessages = {
       subtitleTranslationStarting: 'Preparing subtitle translation',
       subtitleTranslationCatchingUp: 'Catching up; {seconds} seconds ready ahead',
       subtitleTranslationBuffered: 'Translation has caught up',
-      subtitleTranslationFailed: 'Translation failed; showing the original text', subtitleFastModeActive: 'FastMode is active',
+      subtitleTranslationFailed: 'Translation failed; showing the original text', subtitleRateLimited: 'The provider is limiting requests. Subtitle translation is paused; turn subtitles off and on to continue', subtitleFastModeActive: 'FastMode is active',
       subtitleFastModeInactive: 'FastMode is inactive (safe to ignore)',
       subtitleForcedFastMode: 'Automatically switched to speed priority'
     },
@@ -165,7 +165,7 @@ export const contentMessages = {
       subtitleFullscreen: '全螢幕觀看（含翻譯字幕）',
       subtitleExitFullscreen: '退出全螢幕',
       subtitleTranslationStarting: '正在準備翻譯', subtitleTranslationCatchingUp: '正在追趕翻譯，已準備未來 {seconds} 秒',
-      subtitleTranslationBuffered: '翻譯已跟上', subtitleTranslationFailed: '翻譯失敗，目前顯示原文',
+      subtitleTranslationBuffered: '翻譯已跟上', subtitleTranslationFailed: '翻譯失敗，目前顯示原文', subtitleRateLimited: '廠商服務限流，字幕翻譯已暫停。關閉再開啟字幕可繼續',
       subtitleFastModeActive: 'FastMode 已生效', subtitleFastModeInactive: 'FastMode 未生效（可忽略）',
       subtitleForcedFastMode: '已自動切換為速度優先'
     },
@@ -228,7 +228,7 @@ export const contentMessages = {
       subtitleTranslationStarting: '字幕翻訳を準備しています',
       subtitleTranslationCatchingUp: '翻訳を追いつかせています。今後 {seconds} 秒を準備済みです',
       subtitleTranslationBuffered: '翻訳が再生に追いつきました',
-      subtitleTranslationFailed: '翻訳に失敗したため、原文を表示しています', subtitleFastModeActive: 'FastMode は有効です',
+      subtitleTranslationFailed: '翻訳に失敗したため、原文を表示しています', subtitleRateLimited: '提供元の利用制限により字幕翻訳を一時停止しました。字幕をオフにしてから再度オンにすると続行できます', subtitleFastModeActive: 'FastMode は有効です',
       subtitleFastModeInactive: 'FastMode は無効です（無視して構いません）', subtitleForcedFastMode: '速度優先へ自動的に切り替えました'
     },
     runtime: {

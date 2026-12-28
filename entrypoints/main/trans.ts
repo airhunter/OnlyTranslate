@@ -32,7 +32,7 @@ import { createTranslationDiagnosticId } from '@/entrypoints/utils/translationDi
 import { t } from '@/entrypoints/utils/i18n/page';
 import { hideRateLimitNotice, showRateLimitNotice } from '@/entrypoints/main/rateLimitNotice';
 import { clearRateLimitStop } from '@/entrypoints/utils/rateLimitStop';
-import { resolveTranslationFailureReason } from '@/entrypoints/utils/translationFailure';
+import { isRateLimitError, resolveRetryAfterSeconds } from '@/entrypoints/utils/translationFailure';
 import { type TranslationPromptContext } from '@/entrypoints/utils/translationPrompt';
 import {
     hasTranslationOnlyRecord,
@@ -796,7 +796,7 @@ async function startAutoTranslation(
         if (!isCurrentSession() || rateLimitPaused) return;
         rateLimitPaused = true;
         updatePageStatus();
-        showRateLimitNotice(error, resumeAfterRateLimit);
+        showRateLimitNotice({ retryAfterSeconds: resolveRetryAfterSeconds(error) }, resumeAfterRateLimit);
     }
 
     // 已有译文保留，只重新安排还没有翻译的段落。
@@ -1422,7 +1422,7 @@ function bilingualTranslate(node: HTMLElement, nodeOuterHTML: string, options: T
                 clearUnfinishedAutoTranslation(node);
                 return;
             }
-            if (onRateLimited && resolveTranslationFailureReason(error) === 'rateLimit') {
+            if (onRateLimited && isRateLimitError(error)) {
                 translationState.htmlSet.delete(nodeOuterHTML);
                 clearUnfinishedAutoTranslation(node);
                 onRateLimited(error);
@@ -1513,7 +1513,7 @@ export function singleTranslate(node: HTMLElement, options: TranslationRequestOp
                 clearUnfinishedAutoTranslation(node);
                 return;
             }
-            if (onRateLimited && resolveTranslationFailureReason(error) === 'rateLimit') {
+            if (onRateLimited && isRateLimitError(error)) {
                 translationState.htmlSet.delete(nodeOuterHTML);
                 clearUnfinishedAutoTranslation(node);
                 onRateLimited(error);

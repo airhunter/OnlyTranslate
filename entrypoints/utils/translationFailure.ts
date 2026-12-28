@@ -43,6 +43,17 @@ export function resolveRetryAfterSeconds(error: unknown): number | undefined {
   return seconds > 0 ? seconds : undefined
 }
 
+// 默认三次重试共等待约 7 秒；服务要求等更久时，重试只会白白多发请求。
+const MAX_RATE_LIMIT_RETRY_WAIT_SECONDS = 7
+
+export function isRateLimitError(error: unknown): boolean {
+  return resolveTranslationFailureReason(error) === 'rateLimit'
+}
+
+export function shouldSkipRateLimitRetry(error: unknown): boolean {
+  return isRateLimitError(error) && (resolveRetryAfterSeconds(error) ?? 0) > MAX_RATE_LIMIT_RETRY_WAIT_SECONDS
+}
+
 /** 同一页的失败原因可能不同，取出现最多的一个。 */
 export function mostCommonFailureReason(
   reasons: readonly TranslationFailureReason[],
@@ -74,12 +85,15 @@ export function formatTranslationFailure(
   reason: TranslationFailureReason,
   config: Pick<Config, 'service' | 'customProviders'>,
   t: Translate,
-  /** paused：整页翻译已停下，等用户决定是否继续。 */
-  rateLimit: { retryAfterSeconds?: number, paused?: boolean } = {},
+  /** paused：整页或字幕翻译已停下，等用户决定是否继续。 */
+  rateLimit: { retryAfterSeconds?: number, paused?: boolean | 'subtitle' } = {},
 ): string {
   const service = serviceName(config, t)
   if (reason === 'rateLimit') {
-    return t(rateLimit.paused ? 'translationFailure.rateLimitPaused' : 'translationFailure.rateLimit', {
+    const key = rateLimit.paused === 'subtitle'
+      ? 'rateLimitSubtitlePaused'
+      : rateLimit.paused ? 'rateLimitPaused' : 'rateLimit'
+    return t(`translationFailure.${key}`, {
       service,
       wait: formatWait(rateLimit.retryAfterSeconds, t),
     })

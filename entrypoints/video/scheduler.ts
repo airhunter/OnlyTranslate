@@ -5,6 +5,7 @@ import type {
     SubtitleTranslationLane,
     SubtitleTranslationResult,
 } from './types'
+import { isRateLimitError, resolveRetryAfterSeconds } from '@/entrypoints/utils/translationFailure'
 
 const LOOK_BEHIND_SECONDS = 5
 const LOOK_AHEAD_SECONDS = 45
@@ -42,13 +43,15 @@ interface ActiveRun {
     committedIds: Set<string>
 }
 
-export type SubtitleSchedulerPhase = 'starting' | 'catching-up' | 'buffered' | 'failed'
+export type SubtitleSchedulerPhase = 'starting' | 'catching-up' | 'buffered' | 'failed' | 'rate-limited'
 
 export interface SubtitleSchedulerSnapshot {
     phase: SubtitleSchedulerPhase
     runwaySeconds: number
     activeRuns: number
     failedInImmediateWindow: boolean
+    /** 因限流暂停时，服务建议的等待秒数。 */
+    retryAfterSeconds?: number
 }
 
 export interface SubtitleSchedulerTranslateOptions {
@@ -99,6 +102,8 @@ export class SubtitleTranslationScheduler {
     private pumpRequested = false
     private readonly failedForegroundTargetIds = new Set<string>()
     private lastSnapshotKey = ''
+    // 限流后停止发送请求，直到用户选择继续（会重新创建调度器）。
+    private rateLimitPause: { retryAfterSeconds?: number } | null = null
 
     constructor(options: SubtitleTranslationSchedulerOptions) {
         this.video = options.video
@@ -189,6 +194,7 @@ export class SubtitleTranslationScheduler {
     }
 
     private fillAvailableLanes() {
+        if (this.rateLimitPause) return
         let runway = this.calculateRunwaySeconds()
         let maximumRuns = this.maximumRunCount(runway)
 
@@ -397,7 +403,14 @@ export class SubtitleTranslationScheduler {
                 lane: run.lane,
                 onPartialResult: result => this.commitResult(run, result),
             })
-        } catch {
+        } catch (error) {
+            if (this.isCurrentRun(run) && isRateLimitError(error)) {
+                this.rateLimitPause = { retryAfterSeconds: resolveRetryAfterSeconds(error) }
+                // 未译完的字幕恢复为待翻译，继续后可以接着翻译。
+                this.abortActiveRuns()
+                this.schedule()
+                return
+            }
             results = []
         }
 
@@ -526,7 +539,9 @@ export class SubtitleTranslationScheduler {
             && segment.start <= currentTime + LOOK_AHEAD_SECONDS)
 
         let phase: SubtitleSchedulerPhase
-        if (failedInImmediateWindow) {
+        if (this.rateLimitPause) {
+            phase = 'rate-limited'
+        } else if (failedInImmediateWindow) {
             phase = 'failed'
         } else if (rawRunway >= BUFFERED_WATERMARK_SECONDS || !hasUnfinishedInWindow) {
             phase = 'buffered'
@@ -541,6 +556,7 @@ export class SubtitleTranslationScheduler {
             runwaySeconds,
             activeRuns: this.activeRuns.size,
             failedInImmediateWindow,
+            ...this.rateLimitPause,
         }
     }
 

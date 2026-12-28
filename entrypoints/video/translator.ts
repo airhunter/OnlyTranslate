@@ -11,6 +11,7 @@ import { detectlang } from '@/entrypoints/utils/common'
 import { isSameTranslationLanguage } from '@/entrypoints/utils/translationDirection'
 import { defaultOption, services, servicesType } from '@/entrypoints/utils/option'
 import { enqueueTranslation } from '@/entrypoints/utils/translateQueue'
+import { isRateLimitError, shouldSkipRateLimitRetry } from '@/entrypoints/utils/translationFailure'
 import {
     createDiagnosticMetadata,
     createTranslationDiagnosticId,
@@ -300,7 +301,7 @@ async function requestSingleSubtitle(
             error instanceof SubtitleRequestTimeoutError ? 'timeout' : 'failure',
         )
         if (signal?.aborted) throw createAbortError()
-        if (retryCount >= policy.maxRetries) throw error
+        if (retryCount >= policy.maxRetries || shouldSkipRateLimitRetry(error)) throw error
         await waitForRetry(retryDelay(retryCount), signal)
         return requestSingleSubtitle(
             entry,
@@ -312,6 +313,24 @@ async function requestSingleSubtitle(
             signal,
             diagnosticContext,
         )
+    }
+}
+
+/** 整批请求被限流时按原样重试，不拆成单条，以免请求更多。 */
+async function requestStructuredBatchWithRetry(
+    ...args: Parameters<typeof requestStructuredBatch>
+): Promise<SubtitleTranslationResult[]> {
+    const signal = args[3]
+    for (let retryCount = 0; ; retryCount++) {
+        try {
+            return await requestStructuredBatch(...args)
+        } catch (error) {
+            if (signal?.aborted
+                || !isRateLimitError(error)
+                || retryCount >= MAX_SINGLE_RETRIES
+                || shouldSkipRateLimitRetry(error)) throw error
+            await waitForRetry(retryDelay(retryCount), signal)
+        }
     }
 }
 
@@ -371,9 +390,10 @@ async function translateWithSingles(
     const workerCount = Math.min(lane === 'foreground' ? 2 : 1, targets.length)
     const priority = lane === 'foreground' ? 'high' : 'background'
     let nextTargetIndex = 0
+    let rateLimitError: unknown
 
     const runWorker = async () => {
-        while (!signal?.aborted) {
+        while (!signal?.aborted && !rateLimitError) {
             const targetIndex = nextTargetIndex++
             if (targetIndex >= targets.length) return
             const entry = targets[targetIndex]
@@ -406,14 +426,17 @@ async function translateWithSingles(
                 } catch {
                     // A consumer callback must not turn a successful translation into a retry.
                 }
-            } catch {
+            } catch (error) {
                 if (signal?.aborted) return
+                if (isRateLimitError(error)) rateLimitError = error
             }
         }
     }
 
     try {
         await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
+        // 已译好的部分已通过 onPartialResult 交付，其余交给调度器暂停。
+        if (rateLimitError) throw rateLimitError
         return results.filter((result): result is SubtitleTranslationResult => Boolean(result))
     } finally {
         deadline.cleanup()
@@ -450,7 +473,7 @@ export async function translateSubtitleBatch(
 
     if (canUseStructuredSubtitleTranslation()) {
         try {
-            const results = await requestStructuredBatch(job, lane, fastMode, signal, diagnosticContext)
+            const results = await requestStructuredBatchWithRetry(job, lane, fastMode, signal, diagnosticContext)
             if (!fastMode) notifyQualityRequestResult(onQualityRequestResult, 'success')
             return results.map(result => ({ ...result, cacheable: true }))
         } catch (error) {
@@ -460,6 +483,7 @@ export async function translateSubtitleBatch(
                 notifyQualityRequestResult(onQualityRequestResult, result)
                 if (signal?.aborted) return []
             }
+            if (isRateLimitError(error)) throw error
             return translateWithSingles(job, options, false, true, DEGRADED_SINGLE_POLICY, false, diagnosticContext)
         }
     }

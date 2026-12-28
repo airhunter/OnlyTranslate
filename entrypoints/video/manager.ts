@@ -22,6 +22,7 @@ import {
     type VideoSubtitleCacheSession,
 } from './cache'
 import { config } from '@/entrypoints/utils/config'
+import { hideRateLimitNotice, showRateLimitNotice } from '@/entrypoints/main/rateLimitNotice'
 import { isSameTranslationLanguage } from '@/entrypoints/utils/translationDirection'
 import { t } from '@/entrypoints/utils/i18n/content'
 import { urls } from '@/entrypoints/utils/constant'
@@ -51,7 +52,7 @@ const STATUS_HINT_ID = 'fr-subtitle-status-hint'
 const STATUS_HINT_COOLDOWN_MS = 15_000
 const SUBTITLE_CONTEXT_VERSION = 'subtitle-neighborhood-v1'
 type SubtitleLoadStatus = 'idle' | 'loading' | 'fetching' | 'waiting-cc' | 'ready' | 'no-track' | 'failed'
-type VisibleSubtitleStatus = SubtitleLoadStatus | 'disabled' | 'starting' | 'catching-up' | 'buffered' | 'translation-failed'
+type VisibleSubtitleStatus = SubtitleLoadStatus | 'disabled' | 'starting' | 'catching-up' | 'buffered' | 'translation-failed' | 'rate-limited'
 
 const overlay = new SubtitleOverlay()
 let scheduler: SubtitleTranslationScheduler | null = null
@@ -346,8 +347,15 @@ function createScheduler(generation: number): SubtitleTranslationScheduler {
         },
         onStatus: snapshot => {
             if (generation !== sessionGeneration || !subtitleEnabled) return
+            const newlyRateLimited = snapshot.phase === 'rate-limited' && translationStatus?.phase !== 'rate-limited'
             translationStatus = snapshot
             updateQuickButton()
+            if (newlyRateLimited) {
+                showRateLimitNotice(
+                    { retryAfterSeconds: snapshot.retryAfterSeconds, scope: 'subtitle' },
+                    continueAfterRateLimit,
+                )
+            }
         },
         onTranslationCommitted: results => {
             if (
@@ -364,6 +372,13 @@ function createScheduler(generation: number): SubtitleTranslationScheduler {
             if (cacheable.length) void cacheSession.commitMany(cacheable)
         },
     })
+}
+
+/** 与关闭再打开字幕相同：接着翻译剩余字幕；已更换服务时按新服务重新开始。 */
+function continueAfterRateLimit() {
+    if (!subtitleEnabled) return
+    disableCurrentSession()
+    resumeCurrentSession()
 }
 
 function handleQualityRequestResult(
@@ -561,6 +576,7 @@ function resolveSubtitleEndpoint(service: string): string {
 
 function beginNewSession() {
     sessionGeneration++
+    hideRateLimitNotice('subtitle')
     scheduler?.stop()
     scheduler = null
     restoreNativeSubtitle()
@@ -588,6 +604,7 @@ function getVideoTitle(): string {
 
 function disableCurrentSession() {
     sessionGeneration++
+    hideRateLimitNotice('subtitle')
     cancelYouTubeSubtitleRequest()
     scheduler?.stop()
     scheduler = null
@@ -827,6 +844,7 @@ function getQuickButtonStatusText(status: VisibleSubtitleStatus): string {
     if (status === 'no-track') return t('video.subtitleNoTrack')
     if (status === 'failed') return t(activeInlinePlayer ? 'video.subtitleRetryLoad' : 'video.subtitleLoadFailed')
     if (status === 'translation-failed') return t('video.subtitleTranslationFailed')
+    if (status === 'rate-limited') return t('video.subtitleRateLimited')
     if (status === 'starting') return t('video.subtitleTranslationStarting')
     if (status === 'catching-up') {
         return t('video.subtitleTranslationCatchingUp', {
@@ -860,7 +878,7 @@ function getQuickButtonColor(status: VisibleSubtitleStatus): string {
         || status === 'starting'
         || status === 'catching-up'
     ) return '#f6c344'
-    if (status === 'failed' || status === 'translation-failed') return '#ff5c5c'
+    if (status === 'failed' || status === 'translation-failed' || status === 'rate-limited') return '#ff5c5c'
     if (status === 'no-track' || status === 'disabled') return 'rgba(255,255,255,0.35)'
     return '#fff'
 }
@@ -878,6 +896,7 @@ function buildStatusDot(status: VisibleSubtitleStatus): HTMLSpanElement {
         'no-track': '#999',
         failed: '#ff5c5c',
         'translation-failed': '#ff5c5c',
+        'rate-limited': '#ff5c5c',
     }
     const color = colors[status]
     dot.setAttribute('aria-hidden', 'true')

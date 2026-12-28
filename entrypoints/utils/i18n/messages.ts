@@ -157,6 +157,7 @@ export const messages = {
       chrome: 'Chrome 内置翻译',
       rateLimit: '{service}：厂商服务限流，暂时无法翻译。建议等待{wait}后再试，或更换翻译服务。',
       rateLimitPaused: '{service}：厂商服务限流，已暂停翻译。建议等待{wait}后再继续，或更换翻译服务。',
+      rateLimitSubtitlePaused: '{service}：厂商服务限流，已暂停字幕翻译，当前显示原文。建议等待{wait}后再继续，或更换翻译服务。',
       waitSeconds: '约 {count} 秒',
       waitMinutes: '约 {count} 分钟',
       quota: '{service}：账户余额或额度不足。请充值，或更换翻译服务。',
@@ -325,6 +326,7 @@ export const messages = {
       subtitleTranslationCatchingUp: '正在追赶翻译，已准备未来 {seconds} 秒',
       subtitleTranslationBuffered: '翻译已跟上',
       subtitleTranslationFailed: '翻译失败，当前显示原文',
+      subtitleRateLimited: '厂商服务限流，字幕翻译已暂停。关闭再打开字幕可继续',
       subtitleFastModeActive: 'FastMode 已生效',
       subtitleFastModeInactive: 'FastMode 未生效（可忽略）',
       subtitleForcedFastMode: '已自动切换速度优先'
@@ -889,6 +891,7 @@ export const messages = {
       chrome: 'Chrome built-in translation',
       rateLimit: '{service}: the provider is limiting requests, so translation is temporarily unavailable. Wait {wait} and try again, or switch services.',
       rateLimitPaused: '{service}: the provider is limiting requests, so translation is paused. Wait {wait} before continuing, or switch services.',
+      rateLimitSubtitlePaused: '{service}: the provider is limiting requests, so subtitle translation is paused and the original text is shown. Wait {wait} before continuing, or switch services.',
       waitSeconds: 'about {count} sec',
       waitMinutes: 'about {count} min',
       quota: '{service}: your balance or quota has run out. Top up or switch services.',
@@ -1057,6 +1060,7 @@ export const messages = {
       subtitleTranslationCatchingUp: 'Catching up; {seconds} seconds ready ahead',
       subtitleTranslationBuffered: 'Translation has caught up',
       subtitleTranslationFailed: 'Translation failed; showing the original text',
+      subtitleRateLimited: 'The provider is limiting requests. Subtitle translation is paused; turn subtitles off and on to continue',
       subtitleFastModeActive: 'FastMode is active',
       subtitleFastModeInactive: 'FastMode is inactive (safe to ignore)',
       subtitleForcedFastMode: 'Automatically switched to speed priority'
@@ -1621,6 +1625,7 @@ export const messages = {
       chrome: 'Chrome 內建翻譯',
       rateLimit: '{service}：廠商服務限流，暫時無法翻譯。建議等待{wait}後再試，或更換翻譯服務。',
       rateLimitPaused: '{service}：廠商服務限流，已暫停翻譯。建議等待{wait}後再繼續，或更換翻譯服務。',
+      rateLimitSubtitlePaused: '{service}：廠商服務限流，已暫停字幕翻譯，目前顯示原文。建議等待{wait}後再繼續，或更換翻譯服務。',
       waitSeconds: '約 {count} 秒',
       waitMinutes: '約 {count} 分鐘',
       quota: '{service}：帳戶餘額或額度不足。請儲值，或更換翻譯服務。',
@@ -1789,6 +1794,7 @@ export const messages = {
       subtitleTranslationCatchingUp: '正在追趕翻譯，已準備未來 {seconds} 秒',
       subtitleTranslationBuffered: '翻譯已跟上',
       subtitleTranslationFailed: '翻譯失敗，目前顯示原文',
+      subtitleRateLimited: '廠商服務限流，字幕翻譯已暫停。關閉再開啟字幕可繼續',
       subtitleFastModeActive: 'FastMode 已生效',
       subtitleFastModeInactive: 'FastMode 未生效（可忽略）',
       subtitleForcedFastMode: '已自動切換為速度優先'
@@ -2353,6 +2359,7 @@ export const messages = {
       chrome: 'Chrome 内蔵翻訳',
       rateLimit: '{service}：提供元の利用制限により、一時的に翻訳できません。{wait}待ってから再試行するか、翻訳サービスを変更してください。',
       rateLimitPaused: '{service}：提供元の利用制限により、翻訳を一時停止しました。{wait}待ってから続けるか、翻訳サービスを変更してください。',
+      rateLimitSubtitlePaused: '{service}：提供元の利用制限により、字幕の翻訳を一時停止し、原文を表示しています。{wait}待ってから続けるか、翻訳サービスを変更してください。',
       waitSeconds: '約 {count} 秒',
       waitMinutes: '約 {count} 分',
       quota: '{service}：残高または利用枠が不足しています。チャージするか、翻訳サービスを変更してください。',
@@ -2521,6 +2528,7 @@ export const messages = {
       subtitleTranslationCatchingUp: '翻訳を追いつかせています。今後 {seconds} 秒を準備済みです',
       subtitleTranslationBuffered: '翻訳が再生に追いつきました',
       subtitleTranslationFailed: '翻訳に失敗したため、原文を表示しています',
+      subtitleRateLimited: '提供元の利用制限により字幕翻訳を一時停止しました。字幕をオフにしてから再度オンにすると続行できます',
       subtitleFastModeActive: 'FastMode は有効です',
       subtitleFastModeInactive: 'FastMode は無効です（無視して構いません）',
       subtitleForcedFastMode: '速度優先へ自動的に切り替えました'

@@ -651,4 +651,34 @@ describe('video subtitle translator', () => {
       origin: 'Continue.',
     }))
   })
+
+  describe('rate limit', () => {
+    const limited = 'Translation failed: 429 Too Many Requests'
+
+    it('retries the whole batch, then reports the limit without splitting it into singles', async () => {
+      mockSendMessage.mockRejectedValue(new Error(limited))
+      const translation = translateSubtitleBatch(createJob(), translationOptions())
+      const assertion = expect(translation).rejects.toThrow('429')
+      await vi.runAllTimersAsync()
+      await assertion
+      expect(mockSendMessage).toHaveBeenCalledTimes(4)
+      expect(mockSendMessage.mock.calls.every(([message]) => message.type === 'SUBTITLE_BATCH_TRANSLATION')).toBe(true)
+    })
+
+    it('recovers from a transient limit', async () => {
+      mockSendMessage.mockRejectedValueOnce(new Error(limited))
+      const job = createJob()
+      const translation = translateSubtitleBatch(job, translationOptions())
+      await vi.runAllTimersAsync()
+      await expect(translation).resolves.toEqual(translatedResults(job))
+      expect(mockSendMessage).toHaveBeenCalledTimes(2)
+    })
+
+    it('skips retries and later targets when a longer wait is requested', async () => {
+      mockConfig.service = 'google'
+      mockSendMessage.mockRejectedValue(new Error(`${limited} Retry-After: 30`))
+      await expect(translateSubtitleBatch(createJob(), translationOptions('prefetch'))).rejects.toThrow('429')
+      expect(mockSendMessage).toHaveBeenCalledTimes(1)
+    })
+  })
 })

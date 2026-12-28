@@ -284,4 +284,32 @@ describe('video subtitle quality-mode circuit breaker', () => {
     }))
     timeoutSpy.mockRestore()
   })
+
+  it('shows one notice when rate limited and continues with a new scheduler', async () => {
+    vi.resetModules()
+    const { initVideoSubtitle, toggleSubtitleByHotkey } = await import('@/entrypoints/video/manager')
+    initVideoSubtitle()
+    captureTrack()
+    await vi.waitFor(() => expect(mocks.schedulers.length).toBeGreaterThan(0))
+    const notices = () => document.querySelectorAll('#only-translate-subtitle-rate-limit-notice')
+    const limit = () => (mocks.schedulerOptions.at(-1) as unknown as { onStatus: (snapshot: unknown) => void }).onStatus({
+      phase: 'rate-limited', runwaySeconds: 0, activeRuns: 0, failedInImmediateWindow: false, retryAfterSeconds: 30,
+    })
+
+    limit()
+    limit()
+    expect(notices()).toHaveLength(1)
+    expect(document.querySelector<HTMLElement>('#fr-subtitle-quick-btn')!.dataset.subtitleStatus).toBe('rate-limited')
+
+    const before = mocks.schedulers.length
+    notices()[0]!.shadowRoot!.querySelector<HTMLElement>('.continue')!.click()
+    expect(notices()).toHaveLength(0)
+    expect(mocks.schedulers).toHaveLength(before + 1)
+    expect(mocks.schedulers.at(-1)!.start).toHaveBeenCalledTimes(1)
+
+    limit()
+    expect(notices()).toHaveLength(1)
+    toggleSubtitleByHotkey()
+    expect(notices()).toHaveLength(0)
+  })
 })

@@ -478,4 +478,30 @@ describe('video subtitle translation scheduler', () => {
     expect(targetIds(markerDeferred.calls.find(call => call.options.lane === 'foreground')!.job)).toEqual(['0'])
     markerScheduler.stop()
   })
+
+  it('pauses on a rate limit, keeps finished subtitles and sends nothing more after seeking', async () => {
+    const video = document.createElement('video')
+    const segments = timeline(40)
+    const deferred = createDeferredTranslator()
+    const onStatus = vi.fn()
+    const scheduler = createScheduler(video, segments, deferred.translateBatch, { onStatus })
+    scheduler.start()
+    await vi.waitFor(() => expect(deferred.calls).toHaveLength(2))
+
+    const foreground = deferred.calls.find(call => call.options.lane === 'foreground')!
+    foreground.options.onPartialResult?.({ id: '0', translatedText: '第一句' })
+    foreground.reject(new Error('Translation failed: 429 Too Many Requests Retry-After: 30'))
+    await vi.waitFor(() => expect(onStatus)
+      .toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'rate-limited', retryAfterSeconds: 30, activeRuns: 0 })))
+    expect(deferred.calls.every(call => call.options.signal?.aborted)).toBe(true)
+    expect(segments[0]).toMatchObject({ status: 'translated', translatedText: '第一句' })
+    expect(segments.slice(1).every(item => item.status === 'pending')).toBe(true)
+
+    video.currentTime = 60
+    video.dispatchEvent(new Event('seeked'))
+    video.dispatchEvent(new Event('timeupdate'))
+    expect(deferred.calls).toHaveLength(2)
+    expect(scheduler.getSnapshot().phase).toBe('rate-limited')
+    scheduler.stop()
+  })
 })
