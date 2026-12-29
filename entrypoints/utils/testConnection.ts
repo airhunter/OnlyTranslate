@@ -1,5 +1,6 @@
 import { services, servicesType } from "./option";
 import { urls } from "./constant";
+import { resolveGeminiTranslationPolicy } from "./modelCapabilities";
 import { fetchWithCustomProviderCompatibility, isIndexTranslateRequest } from './providerCompatibility';
 import { parseBatchTranslationContent } from '../service/batch';
 import { renderBatchTranslationPrompt, renderTranslationPrompt, type RenderedTranslationPrompt } from './translationPrompt';
@@ -170,6 +171,20 @@ async function testAI(
       return { success: false, code: "missing-token" };
     }
 
+    // Gemini 和 MiniMax 的地址由各自的翻译服务拼接，不在 urls 表中，这里需与实际翻译保持一致。
+    const isGemini = service === services.gemini;
+    const isMinimax = service === services.minimax;
+    if (isGemini) {
+      if (!config.model?.[service] || !currentModel.trim() || currentModel === "自定义模型") {
+        return { success: false, code: "missing-model" };
+      }
+      url = config.proxy[service]
+        || `https://generativelanguage.googleapis.com/v1beta/models/${currentModel}:generateContent?key=${token}`;
+    } else if (isMinimax) {
+      url = `https://api.minimax.chat/v1/text/${config.model?.[service] || "chatcompletion_v2"}`;
+      currentModel = "MiniMax-Text-01";
+    }
+
     if (!url) {
       return { success: false, code: "missing-url" };
     }
@@ -182,7 +197,7 @@ async function testAI(
       if (token) headers["x-api-key"] = token;
       headers["anthropic-version"] = "2023-06-01";
       headers["anthropic-dangerous-direct-browser-access"] = "true";
-    } else if (token) {
+    } else if (token && !isGemini) {
       headers.Authorization = `Bearer ${token}`;
     }
 
@@ -218,7 +233,26 @@ async function testAI(
 
       const result = asRecord(await readTestResponse(resp));
       let translatedText = "";
-      if (protocol === "anthropic") {
+      // MiniMax 出错时仍返回 200，错误写在 base_resp 中。
+      const baseResp = isMinimax ? asRecord(result?.base_resp) : null;
+      if (baseResp?.status_code) {
+        return {
+          success: false,
+          code: "request-failed",
+          detail: `${baseResp.status_code} ${baseResp.status_msg || ""}`.trim(),
+        };
+      }
+      if (isGemini) {
+        const candidates = result?.candidates;
+        const candidate = Array.isArray(candidates) ? asRecord(candidates[0]) : null;
+        const parts = asRecord(candidate?.content)?.parts;
+        translatedText = Array.isArray(parts)
+          ? parts.map(asRecord)
+            .filter(part => part?.thought !== true && typeof part?.text === "string")
+            .map(part => part?.text)
+            .join("")
+          : "";
+      } else if (protocol === "anthropic") {
         const content = result?.content;
         const textBlock = Array.isArray(content)
           ? content.map(asRecord).find(block => typeof block?.text === "string")
@@ -240,6 +274,14 @@ async function testAI(
     }
 
     const systemPrompt = "你是一个专业的翻译器。请将用户的输入翻译为中文，且只能输出翻译结果，禁止输出任何拼音、解释或额外的英文字符。";
+    if (isGemini) {
+      return await request({
+        generationConfig: resolveGeminiTranslationPolicy(currentModel, false),
+        contents: [{ role: "user", parts: [{ text: "hello" }] }],
+        systemInstruction: { parts: [{ text: systemPrompt }] },
+      });
+    }
+
     const body = protocol === "anthropic"
       ? {
           model: currentModel,

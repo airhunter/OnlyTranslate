@@ -232,6 +232,65 @@ describe('testConnection result codes', () => {
     })
   })
 
+  it('tests Gemini with its native address, payload, and response format', async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: 'thinking', thought: true }, { text: '你好' }] } }]
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const config = {
+      token: { gemini: 'test-key' }, proxy: {} as Record<string, string>, model: { gemini: 'gemini-4-hydrogen' }
+    }
+    await expect(testConnection('gemini', config)).resolves.toEqual({
+      success: true, code: 'success', translatedText: '你好'
+    })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=test-key')
+    expect(init.headers).not.toHaveProperty('Authorization')
+    const body = JSON.parse(init.body)
+    expect(body).toMatchObject({
+      generationConfig: { thinkingConfig: { thinkingLevel: 'low' } },
+      contents: [{ role: 'user', parts: [{ text: 'hello' }] }],
+    })
+    expect(body).not.toHaveProperty('messages')
+
+    config.proxy.gemini = 'https://gateway.example/gemini'
+    await expect(testConnection('gemini', config)).resolves.toMatchObject({ success: true })
+    expect(fetchMock.mock.calls[1][0]).toBe('https://gateway.example/gemini')
+  })
+
+  it('uses the custom Gemini model and asks for one when it is missing', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      candidates: [{ content: { parts: [{ text: '你好' }] } }]
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const config = { token: { gemini: 'test-key' }, proxy: {}, model: { gemini: '自定义模型' } }
+    await expect(testConnection('gemini', config)).resolves.toMatchObject({ code: 'missing-model' })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await expect(testConnection('gemini', { ...config, customModel: { gemini: 'gemini-custom' } }))
+      .resolves.toMatchObject({ success: true })
+    expect(fetchMock.mock.calls[0][0]).toContain('/models/gemini-custom:generateContent')
+  })
+
+  it('tests MiniMax at its translation address and reports errors returned with status 200', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        choices: [{ message: { content: '你好' } }], base_resp: { status_code: 0, status_msg: '' }
+      }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        base_resp: { status_code: 1004, status_msg: 'login fail' }
+      }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    const config = { token: { minimax: 'test-key' }, proxy: {}, model: { minimax: 'chatcompletion_v2' } }
+    await expect(testConnection('minimax', config)).resolves.toMatchObject({ success: true })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://api.minimax.chat/v1/text/chatcompletion_v2')
+    expect(init.headers.Authorization).toBe('Bearer test-key')
+    expect(JSON.parse(init.body).model).toBe('MiniMax-Text-01')
+    await expect(testConnection('minimax', config)).resolves.toEqual({
+      success: false, code: 'request-failed', detail: '1004 login fail'
+    })
+  })
+
   it('does not send an output limit that newer OpenAI models reject', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       choices: [{ message: { content: '你好' } }]
