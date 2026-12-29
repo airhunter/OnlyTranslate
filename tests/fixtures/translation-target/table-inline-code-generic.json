@@ -1,0 +1,22 @@
+{
+  "name": "Table cells with inline code stay whole without a site profile",
+  "url": "https://reading-regression.example/docs/files",
+  "scope": "smart",
+  "html": "table-inline-code.html",
+  "include": [
+    "copy-prompts",
+    "copy-build",
+    "copy-tools",
+    "head-what",
+    "nested-paragraph"
+  ],
+  "exclude": [
+    "files",
+    "row-prompts",
+    "name-prompts",
+    "name-build",
+    "name-tools",
+    "name-pair",
+    "copy-paragraph"
+  ]
+}

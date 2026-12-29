@@ -1476,10 +1476,12 @@ function isInlineElement(node: Element, tag: string): boolean {
 }
 
 function isInlineOnlyReadableBlock(node: Element, tag: string, scanContext?: ScanContext): boolean {
-    if (tag !== 'div') return false;
-    // A list item may wrap a short explanation and protected inline code in a div.
+    const isTableCell = tag === 'td' || tag === 'th';
+    if (tag !== 'div' && !isTableCell) return false;
+    // A list item may wrap a short explanation and protected inline code in a div;
+    // a table cell may hold the same mix directly.
     // Select the whole explanation without making code itself translatable.
-    if (node.parentElement?.matches('li, dd') && node.querySelector('code')
+    if ((isTableCell || node.parentElement?.matches('li, dd')) && node.querySelector('code')
         && Array.from(node.childNodes).filter(child => child instanceof Text).map(child => child.textContent).join('').trim().length >= 3) {
         return Array.from(node.querySelectorAll('*')).every(child => {
             const childTag = child.tagName.toLowerCase();
@@ -1491,6 +1493,7 @@ function isInlineOnlyReadableBlock(node: Element, tag: string, scanContext?: Sca
                 && isSafeInlineRunElement(child, childTag, true);
         });
     }
+    if (isTableCell) return false;
     return getCachedProseEvidence(scanContext, node).strength === 'strong'
         && isInlineOnlyElement(node);
 }

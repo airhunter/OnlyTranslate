@@ -1,0 +1,22 @@
+{
+  "name": "Full page keeps GitHub table cells with inline code whole",
+  "url": "https://github.com/example/project",
+  "scope": "full",
+  "html": "table-inline-code.html",
+  "include": [
+    "copy-prompts",
+    "copy-build",
+    "copy-tools",
+    "head-what",
+    "nested-paragraph"
+  ],
+  "exclude": [
+    "files",
+    "row-prompts",
+    "name-prompts",
+    "name-build",
+    "name-tools",
+    "name-pair",
+    "copy-paragraph"
+  ]
+}

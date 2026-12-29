@@ -916,6 +916,37 @@ describe('resolveAutoTranslateTarget behavior', () => {
     expect(dynamicNodes.map(node => getTranslatableTextWithProtectedInline(node).text).join(' ')).not.toContain('Private hidden message')
   })
 
+  it.each([
+    '<span style="display:none">Private hidden message</span>',
+    '<span class="sr-only">Private hidden message</span>',
+    '<span role="menuitem">Private hidden message</span>',
+    '<button>Private hidden message</button>',
+    '<ul><li>Separate list entry</li></ul>',
+    '<table><tbody><tr><td>Separate inner cell</td></tr></tbody></table>'
+  ])('does not aggregate unsafe or block descendants into an inline-code table cell: %s', extra => {
+    document.body.innerHTML = `<main><article><h1>Parameter reference</h1>
+      <p>This article explains the behavior of parameters through detailed examples and ordinary reading content.</p>
+      <table><tbody><tr><td id="mixed-cell">Sets the <code>value</code> parameter ${extra}</td></tr></tbody></table>
+    </article></main>`
+    expect(resolveAutoTranslateTarget('smart').nodes).not.toContain(document.querySelector('#mixed-cell'))
+  })
+
+  it('translates a table cell with inline code once, preserves the code, and stays inside the cell', async () => {
+    document.body.innerHTML = `<main><article><h1>Parameter reference</h1>
+      <p>This article explains the behavior of parameters through detailed examples and ordinary reading content.</p>
+      <table><tbody><tr><td><code>limit</code></td><td id="mixed-cell">Sets the <code>value</code> parameter</td></tr></tbody></table>
+    </article></main>`
+    const cell = document.querySelector<HTMLElement>('#mixed-cell')!
+    const row = cell.parentElement!
+    expect(resolveAutoTranslateTarget('smart').nodes).toContain(cell)
+    vi.mocked(translateText).mockImplementation(async origin => origin.replace('Sets the', '设置').replace('parameter', '参数'))
+    await handleBilingualTranslation(cell, false)
+    const translation = cell.querySelector(`.${BILINGUAL_CONTENT_CLASS}`)!
+    expect(translation.textContent).toContain('设置')
+    expect(translation.querySelector('code')?.textContent).toBe('value')
+    expect(row.children).toHaveLength(2)
+  })
+
   it('keeps a visible inline dialog as its own layer instead of merging it into the surrounding list text', () => {
     document.body.innerHTML = `<main><article><h1>Interactive examples</h1>
       <p>This article explains the behavior of selectors through detailed examples and ordinary reading content.</p>
