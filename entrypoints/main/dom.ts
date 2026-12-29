@@ -246,6 +246,7 @@ export interface GrabAllNodeOptions {
     contentUnitClassifier?: (element: Element) => ContentUnitDecision;
     shouldSkipSubtree?: (element: Element) => boolean;
     siteCompatMode?: SelectCompatContext['mode'];
+    manualSelection?: boolean;
     scanContext?: ScanContext;
     scanBudget?: ScanBudgetKind;
     translateFirstLineText?: (textNode: Text, text: string) => void;
@@ -1188,7 +1189,10 @@ export function grabNode(node: Node | null | undefined, options: GrabAllNodeOpti
     // 2. 特殊适配：根据域名进行特殊处理
     const domainHandler = selectCompatFn[getMainDomain(location.href.split('?')[0])];
     if (domainHandler) {
-        const result = domainHandler(node, { mode: options.siteCompatMode ?? 'smart' });
+        const result = domainHandler(node, {
+            mode: options.siteCompatMode ?? 'smart',
+            manual: options.manualSelection
+        });
         // 如果返回的是对象且包含skip属性为true，则跳过该节点
         if (result && typeof result === 'object' && 'skip' in result && result.skip === true) {
             return false;

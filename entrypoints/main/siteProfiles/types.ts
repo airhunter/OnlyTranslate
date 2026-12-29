@@ -9,6 +9,8 @@ export type SiteProfileMode = 'smart' | 'full';
 export interface SiteProfileContext {
     mode: SiteProfileMode;
     scope?: string;
+    // The user pointed at this node (hover, shortcut or click) instead of translating the page.
+    manual?: boolean;
 }
 
 export type SiteProfileResult = Element | { skip: true } | false | undefined;

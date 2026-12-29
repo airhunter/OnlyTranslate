@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { selectCompatFn } from '@/entrypoints/main/compat'
 
-function githubSkipResult(element: Element, mode: 'smart' | 'full') {
-  return selectCompatFn['github.com']?.(element, { mode })
+function githubSkipResult(element: Element, mode: 'smart' | 'full', manual = false) {
+  return selectCompatFn['github.com']?.(element, { mode, manual })
 }
 
 describe('GitHub compat rules', () => {
@@ -151,5 +151,27 @@ describe('GitHub compat rules', () => {
     `
 
     expect(githubSkipResult(document.querySelector('#comment')!, 'smart')).toBe(false)
+  })
+
+  it('lets the user point at README prose when the page layout wraps the whole document in a flex container', () => {
+    document.body.innerHTML = `
+      <div class="d-flex flex-column gap-3">
+        <span id="file-info">139 lines of documentation</span>
+        <article class="markdown-body">
+          <h2 id="heading">Usage</h2>
+          <p id="copy">Run the notebook from top to bottom on the worked example.</p>
+          <div class="d-flex"><p id="nested">Toolbar text rendered inside the document</p></div>
+        </article>
+      </div>
+    `
+
+    const heading = document.querySelector('#heading')!
+    const copy = document.querySelector('#copy')!
+    expect(githubSkipResult(heading, 'smart', true)).not.toEqual({ skip: true })
+    expect(githubSkipResult(copy, 'smart', true)).toBe(copy)
+    expect(githubSkipResult(document.querySelector('#file-info')!, 'smart', true)).toEqual({ skip: true })
+    expect(githubSkipResult(document.querySelector('#nested')!, 'smart', true)).toEqual({ skip: true })
+    // Whole-page translation keeps its existing scope on these pages.
+    expect(githubSkipResult(copy, 'smart')).toEqual({ skip: true })
   })
 })

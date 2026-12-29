@@ -21,7 +21,7 @@ export const githubProfile: SiteProfile = {
         const searchSponsorCopy = findGitHubSearchSponsorCopy(node);
         if (searchSponsorCopy) return searchSponsorCopy;
 
-        if (shouldSkipGitHubElement(node, context.mode)) {
+        if (shouldSkipGitHubElement(node, context.mode, context.manual)) {
             return { skip: true };
         }
 
@@ -306,14 +306,14 @@ function isGitHubMarkdownListItemOf(item: Element, list: Element): boolean {
         && Boolean(item.closest('.markdown-body'));
 }
 
-function shouldSkipGitHubElement(node: Element, mode: SiteProfileMode = 'smart'): boolean {
+function shouldSkipGitHubElement(node: Element, mode: SiteProfileMode = 'smart', manual = false): boolean {
     if (isGitHubRepositorySearchDescription(node)) return false;
     if (isGitHubSearchSponsorCopy(node)) return false;
     if (isGitHubReadingTitle(node)) return false;
     if (isGitHubRepositorySearchChrome(node)) return true;
     if (shouldSkipGitHubSafetyElement(node)) return true;
     if (mode === 'full') return false;
-    return shouldSkipGitHubSmartOnlyElement(node);
+    return shouldSkipGitHubSmartOnlyElement(node, manual);
 }
 
 function findGitHubRepositorySearchDescription(node: Element): Element | false {
@@ -727,7 +727,13 @@ function isGitHubIssueOrPullListMetadata(node: Element): boolean {
         && !title.contains(node);
 }
 
-function shouldSkipGitHubSmartOnlyElement(node: Element): boolean {
+// Page layout wrapped around a whole rendered document says nothing about the prose inside it.
+function isOutsideGitHubMarkdownBody(node: Element, selector: string): boolean {
+    const body = node.closest('.markdown-body');
+    return Boolean(body && node.closest(selector)?.contains(body.parentElement));
+}
+
+function shouldSkipGitHubSmartOnlyElement(node: Element, manual = false): boolean {
     if (isGitHubActionsPage() && !containsGitHubActionRunTitle(node)) {
         debugLog('GitHub', 'Actions 操作元数据跳过', node.textContent);
         return true;
@@ -891,6 +897,7 @@ function shouldSkipGitHubSmartOnlyElement(node: Element): boolean {
 
     for (const selector of skipSelectors) {
         if (matchesOrClosest(node, selector)) {
+            if (manual && isOutsideGitHubMarkdownBody(node, selector)) continue;
             debugLog('GitHub', '选择器匹配跳过', selector, node.textContent);
             return true;
         }

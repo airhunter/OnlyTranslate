@@ -1191,6 +1191,7 @@ export function handleTranslation(mouseX: number, mouseY: number, delayTime: num
             cleanupDirectTextTargets(directTextRunWrappers, keep ? [keep] : []);
         };
         let node = grabNode(document.elementFromPoint(mouseX, mouseY), {
+            manualSelection: true,
             translateFirstLineText,
             translateButtonText: handleBtnTranslation,
             directTextRunWrapperCollector: directTextRunWrappers
