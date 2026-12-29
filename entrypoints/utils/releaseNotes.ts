@@ -25,6 +25,51 @@ const releaseNoteFallbackLocale: ReleaseNoteLocale = 'zh-CN';
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: '1.18.0',
+    notes: {
+      'zh-CN': {
+        title: '只译 1.18：阅读器提前翻译与新模型支持',
+        items: [
+          'PDF 和 EPUB 阅读器支持提前翻译后面的内容、收起侧栏，以及调整段间距和页面宽度。提前翻译默认开启，使用付费服务时会提前消耗额度，可在阅读设置中关闭。',
+          '翻译服务厂商限流时，网页、PDF、EPUB 和视频字幕会暂停翻译，并可选择继续或更换服务；阅读器翻译失败、内容被厂商审核拒绝时，也会说明原因。',
+          '新增视频字幕快捷键（默认 Alt+V），可随时关闭或重新开启双语字幕；翻译目标语言新增越南语。',
+          '适配 GPT-6、Claude 5.5 / 5.6、Gemini 3.8 Flash 和 Gemini 4 等新模型，并修复 Gemini 和 MiniMax 测试连接提示「未找到服务地址」的问题。',
+          '修复表格中部分单元格漏翻，以及 GitHub 部分页面悬停翻译不生效的问题。'
+        ]
+      },
+      'en-US': {
+        title: 'OnlyTranslate 1.18: Translate Ahead in Readers and New Model Support',
+        items: [
+          'The PDF and EPUB readers can now translate upcoming content in advance, hide the sidebar, and adjust paragraph spacing and page width. Translating ahead is on by default and uses paid-service quota in advance; you can turn it off in Reading settings.',
+          'When a translation provider limits requests, webpages, PDFs, EPUBs, and video subtitles now pause and let you continue or switch services. Reader failures and content rejected by a provider’s moderation now show the reason.',
+          'Added a video subtitle shortcut (Alt+V by default) to turn bilingual subtitles off or back on, and added Vietnamese as a target language.',
+          'Added support for newer models including GPT-6, Claude 5.5 / 5.6, Gemini 3.8 Flash, and Gemini 4, and fixed the missing service address error when testing Gemini and MiniMax connections.',
+          'Fixed table cells that were left untranslated and hover translation not working on some GitHub pages.'
+        ]
+      },
+      'zh-TW': {
+        title: '只譯 1.18：閱讀器提前翻譯與新模型支援',
+        items: [
+          'PDF 與 EPUB 閱讀器支援提前翻譯後面的內容、收合側欄，以及調整段落間距和頁面寬度。提前翻譯預設開啟，使用付費服務時會提前消耗額度，可在閱讀設定中關閉。',
+          '翻譯服務廠商限流時，網頁、PDF、EPUB 和影片字幕會暫停翻譯，並可選擇繼續或更換服務；閱讀器翻譯失敗、內容被廠商審核拒絕時，也會說明原因。',
+          '新增影片字幕快捷鍵（預設 Alt+V），可隨時關閉或重新開啟雙語字幕；翻譯目標語言新增越南語。',
+          '支援 GPT-6、Claude 5.5 / 5.6、Gemini 3.8 Flash 和 Gemini 4 等新模型，並修正 Gemini 和 MiniMax 測試連線提示找不到服務位址的問題。',
+          '修正表格中部分儲存格漏譯，以及 GitHub 部分頁面懸停翻譯無效的問題。'
+        ]
+      },
+      'ja-JP': {
+        title: 'OnlyTranslate 1.18：リーダーの先読み翻訳と新モデル対応',
+        items: [
+          'PDF・EPUB リーダーで、続きの内容の先読み翻訳、サイドバーの非表示、段落の間隔とページ幅の調整ができるようになりました。先読み翻訳は既定でオンです。有料サービスでは利用枠を先に消費しますが、表示設定でオフにできます。',
+          '翻訳サービス側で利用制限がかかると、ウェブページ・PDF・EPUB・動画字幕の翻訳を一時停止し、続行するかサービスを変更するかを選べます。リーダーでの翻訳失敗時や、サービス側の審査で内容が拒否された場合も理由を表示します。',
+          'バイリンガル字幕のオン・オフを切り替える動画字幕ショートカット（既定は Alt+V）と、翻訳先言語としてベトナム語を追加しました。',
+          'GPT-6、Claude 5.5 / 5.6、Gemini 3.8 Flash、Gemini 4 などの新しいモデルに対応し、Gemini と MiniMax の接続テストでサービスのアドレスが見つからないと表示される問題を修正しました。',
+          '表の一部のセルが翻訳されない問題と、GitHub の一部のページでホバー翻訳が動作しない問題を修正しました。'
+        ]
+      }
+    }
+  },
+  {
     version: '1.17.0',
     notes: {
       'zh-CN': {

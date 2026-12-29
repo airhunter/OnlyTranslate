@@ -1,5 +1,31 @@
 # Changelog
 
+# [1.18.0](https://github.com/airhunter/OnlyTranslate/compare/v1.17.0...v1.18.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **content:** 修复 GitHub 子目录 README 等页面悬停翻译不生效 ([a78b2d2](https://github.com/airhunter/OnlyTranslate/commit/a78b2d2b9834343ac55530ab64ccfc50901e2f77))
+* **content:** 修复表格中夹有行内代码的单元格漏翻 ([9ae079f](https://github.com/airhunter/OnlyTranslate/commit/9ae079fa1c1c75cfc9b94975e2f17672371720bb))
+* **content:** 支持翻译 GitHub README 表格中的说明文字 ([a8fefa7](https://github.com/airhunter/OnlyTranslate/commit/a8fefa73e40021e16e9576943ea018c123b7a143))
+* **service:** 适配 OpenAI、Claude 和 Gemini 新模型的请求参数 ([8f347ed](https://github.com/airhunter/OnlyTranslate/commit/8f347ed693f35fafb902bcd969b2dbacdf179ed2))
+* **service:** 修复 Gemini 和 MiniMax 测试连接提示未找到服务地址 ([c01a1ca](https://github.com/airhunter/OnlyTranslate/commit/c01a1ca25205af4b471bd4fad70cd5d9e4fba0cf))
+* **service:** 修正 B 站翻译模型推荐和连接测试误判 ([d41d087](https://github.com/airhunter/OnlyTranslate/commit/d41d087de2fd1a89ae389fc05f3a823c8a748ffe))
+
+
+### Features
+
+* **ebook:** 支持收起侧栏并调整段间距和页面宽度 ([1b462a3](https://github.com/airhunter/OnlyTranslate/commit/1b462a37b788066cf035c0df9760500432da351d))
+* **ebook:** 支持提前翻译下一章 ([519cd0b](https://github.com/airhunter/OnlyTranslate/commit/519cd0ba6fcf93921b37b2d2a77fe6f34390a98f))
+* **options:** 添加越南语翻译目标语言 ([d917e03](https://github.com/airhunter/OnlyTranslate/commit/d917e03b5d89f377f76cd9780157f818df1be12a))
+* **pdf:** 支持收起侧栏并调整段间距和页面宽度 ([37d14d5](https://github.com/airhunter/OnlyTranslate/commit/37d14d53b4a0d0e794ca74b8fbfed659132cbd35)), closes [#13](https://github.com/airhunter/OnlyTranslate/issues/13)
+* **pdf:** 支持提前翻译后续页面 ([653c421](https://github.com/airhunter/OnlyTranslate/commit/653c4215c3ea6adb463424069c829c06d4ff6af8)), closes [#13](https://github.com/airhunter/OnlyTranslate/issues/13)
+* **reader:** 翻译失败时显示原因并提供重试和设置入口 ([13d6bca](https://github.com/airhunter/OnlyTranslate/commit/13d6bcaf5139d8b5295379be7852bf91a3636b35))
+* **service:** 厂商限流时暂停整页翻译并由用户决定是否继续 ([fc10df1](https://github.com/airhunter/OnlyTranslate/commit/fc10df171e43346720d56c4ea913a84184ecd64f))
+* **service:** 内容审核拒绝时提示并非扩展故障 ([6d35e55](https://github.com/airhunter/OnlyTranslate/commit/6d35e5563e299edc611713d20e69c1e9f7512c58))
+* **video:** 厂商限流时暂停字幕翻译并由用户决定是否继续 ([58fe968](https://github.com/airhunter/OnlyTranslate/commit/58fe968d74c11f68e477b410d33d824b5b360c09))
+* **video:** 新增视频字幕翻译快捷键 ([c58298c](https://github.com/airhunter/OnlyTranslate/commit/c58298cec57a108f56daba970542140af7b67775))
+
 # [1.17.0](https://github.com/airhunter/OnlyTranslate/compare/v1.16.1...v1.17.0) (2026-12-09)
 
 
