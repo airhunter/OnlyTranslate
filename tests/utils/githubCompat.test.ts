@@ -128,4 +128,28 @@ describe('GitHub compat rules', () => {
 
     expect(githubSkipResult(about, 'smart')).toEqual({ skip: true })
   })
+
+  it('selects an explanatory README table cell from its inline content', () => {
+    document.body.innerHTML = `
+      <article class="markdown-body"><table><tbody><tr>
+        <td id="name"><code>notes.py</code></td>
+        <td id="copy">Collects entries with <strong id="inner">the default</strong> template</td>
+      </tr></tbody></table></article>
+    `
+
+    const copy = document.querySelector('#copy')!
+    expect(githubSkipResult(copy, 'smart')).toBe(copy)
+    expect(githubSkipResult(document.querySelector('#inner')!, 'smart')).toBe(copy)
+    expect(githubSkipResult(document.querySelector('#name')!, 'smart')).not.toBeInstanceOf(Element)
+  })
+
+  it('does not treat a legacy comment container cell as a README table cell', () => {
+    document.body.innerHTML = `
+      <table><tbody><tr>
+        <td id="comment" class="markdown-body">Plain reply text without any paragraph</td>
+      </tr></tbody></table>
+    `
+
+    expect(githubSkipResult(document.querySelector('#comment')!, 'smart')).toBe(false)
+  })
 })

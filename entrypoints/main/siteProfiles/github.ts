@@ -204,7 +204,14 @@ const GITHUB_MARKDOWN_READING_TARGET_SELECTOR = [
     '.markdown-body p',
     '.markdown-body li',
     '.markdown-body blockquote',
-    '.markdown-body figcaption'
+    '.markdown-body figcaption',
+    '.markdown-body td',
+    '.markdown-body th'
+].join(', ');
+
+const GITHUB_MARKDOWN_CELL_BLOCK_SELECTOR = [
+    'p', 'ul', 'ol', 'dl', 'pre', 'table', 'div', 'blockquote', 'details', 'figure',
+    'h1', 'h2', 'h3', 'h4', 'h5', 'h6'
 ].join(', ');
 
 function collectGitHubReadingTargets(root: ParentNode): Element[] {
@@ -241,10 +248,23 @@ function isGitHubMarkdownReadingUnit(node: Element): boolean {
     if (node.closest('pre, code, table.highlight, table.diff-table')) return false;
 
     const tag = node.tagName.toLowerCase();
+    if (tag === 'td' || tag === 'th') return isGitHubMarkdownTableCell(node);
     if (!['p', 'li', 'blockquote', 'figcaption', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'].includes(tag)) return false;
 
     const text = node.textContent?.replace(/\s+/g, ' ').trim() ?? '';
     return text.length >= 8 && /[A-Za-z]/.test(text);
+}
+
+function isGitHubMarkdownTableCell(cell: Element): boolean {
+    // Legacy comment layouts put .markdown-body on the cell itself; that cell is a container.
+    if (!cell.parentElement?.closest('.markdown-body')) return false;
+    // Cells with block content are covered by their own paragraphs and list items.
+    if (cell.querySelector(GITHUB_MARKDOWN_CELL_BLOCK_SELECTOR)) return false;
+
+    // File names, project links, contributor avatars and measurements are not prose.
+    const clone = cell.cloneNode(true) as Element;
+    clone.querySelectorAll('code, kbd, samp, a').forEach(child => child.remove());
+    return /[A-Za-z]{3,}/.test(clone.textContent ?? '');
 }
 
 function findGitHubMarkdownReadingUnit(node: Element): Element | false {
@@ -1011,7 +1031,9 @@ function isGitHubPathOrFileName(node: Element): boolean {
         return true;
     }
 
-    if (/\.(js|ts|jsx|tsx|css|scss|html|json|md|py|java|go|rs|c|cpp|h|hpp|rb|php|sh|bat|cmd|yaml|yml|xml)$/i.test(text)) {
+    // Table copy often ends with a file name and no punctuation; that is a sentence, not a path.
+    const isTableProse = /\s/.test(text) && node.matches('td, th') && isGitHubMarkdownReadingUnit(node);
+    if (!isTableProse && /\.(js|ts|jsx|tsx|css|scss|html|json|md|py|java|go|rs|c|cpp|h|hpp|rb|php|sh|bat|cmd|yaml|yml|xml)$/i.test(text)) {
         debugLog('GitHub', '文件扩展名匹配', text);
         return true;
     }

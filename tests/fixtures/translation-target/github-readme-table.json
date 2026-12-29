@@ -1,0 +1,11 @@
+{
+  "name": "GitHub README tables translate explanatory cells without names or measurements",
+  "url": "https://github.com/example/project",
+  "scope": "smart",
+  "html": "github-readme-table.html",
+  "stats": {
+    "profileFastPathUsed": true
+  },
+  "include": ["title", "intro", "head-plugin", "head-description", "plain", "mixed", "ends-with-file", "cell-paragraph", "cell-item"],
+  "exclude": ["plugins", "row", "name-link", "name-code", "plain-file", "time", "with-paragraph", "avatar", "with-list"]
+}
