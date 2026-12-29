@@ -159,7 +159,7 @@ describe('testConnection result codes', () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: vi.fn().mockResolvedValue({
-        content: [{ type: 'text', text: '你好' }],
+        content: [{ type: 'thinking', thinking: '' }, { type: 'text', text: '你好' }],
       }),
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -190,6 +190,7 @@ describe('testConnection result codes', () => {
     expect(init.headers).not.toHaveProperty('Authorization')
     expect(JSON.parse(String(init.body))).toMatchObject({
       model: 'claude-test',
+      max_tokens: 4096,
       system: expect.any(String),
       messages: [{ role: 'user', content: 'hello' }],
     })
@@ -229,6 +230,20 @@ describe('testConnection result codes', () => {
     await expect(testConnection('deepseek', config)).resolves.toEqual({
       success: false, code: 'invalid-translation',
     })
+  })
+
+  it('does not send an output limit that newer OpenAI models reject', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      choices: [{ message: { content: '你好' } }]
+    }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(testConnection('openai', {
+      token: { openai: 'test-token' }, proxy: {}, model: { openai: 'gpt-6-luna' }
+    })).resolves.toMatchObject({ success: true })
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body)
+    expect(body.model).toBe('gpt-6-luna')
+    expect(body).not.toHaveProperty('max_tokens')
+    expect(body).not.toHaveProperty('max_completion_tokens')
   })
 
   it('distinguishes a malformed response from a network error', async () => {

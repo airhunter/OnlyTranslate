@@ -243,7 +243,8 @@ async function testAI(
     const body = protocol === "anthropic"
       ? {
           model: currentModel,
-          max_tokens: 100,
+          // 思考内容也计入输出额度，与实际翻译保持一致，避免额度用尽后拿不到译文。
+          max_tokens: 4096,
           system: systemPrompt,
           messages: [{ role: "user", content: "hello" }],
         }
@@ -253,7 +254,7 @@ async function testAI(
             { role: "system", content: systemPrompt },
             { role: "user", content: "hello" },
           ],
-          max_tokens: 100,
+          // 不限制输出长度：新版 OpenAI 模型拒绝 max_tokens，部分兼容接口又不认识 max_completion_tokens。
         };
 
     return await request(body);

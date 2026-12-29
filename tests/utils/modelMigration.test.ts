@@ -47,14 +47,16 @@ describe('Claude preset model migration', () => {
             'claude-opus-4-8',
             'claude-sonnet-5',
             'claude-opus-5',
+            'claude-haiku-5-5',
+            'claude-sonnet-5-6',
+            'claude-opus-5-6',
             customModelString,
         ])
         expect(models.get(services.gemini)).toEqual([
             'gemini-2.5-flash-lite',
-            'gemini-2.5-flash',
-            'gemini-2.5-pro',
             'gemini-3.5-flash-lite',
             'gemini-3.6-flash',
+            'gemini-3.8-flash',
             customModelString,
         ])
         expect(models.get(services.openai)).not.toContain('gpt5')

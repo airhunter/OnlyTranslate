@@ -1,4 +1,4 @@
-export const REQUEST_POLICY_VERSION = 'ai-request-policy-14ad9b535182'
+export const REQUEST_POLICY_VERSION = 'ai-request-policy-46fc7ee75174'
 
 export type OpenAIReasoningEffort = 'none' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high'
@@ -96,6 +96,9 @@ export function resolveOpenAITranslationPolicy(
     const normalized = normalizeTranslationModelId(model)
     const originalGpt5 = /^gpt-5(?:-(?:mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(normalized)
     const modernGpt5 = /^gpt-5\.(?:[1-9]\d*)(?:-(?:sol|terra|luna|mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(normalized)
+    const gpt6 = /^gpt-6(?:\.\d+)?(?:-(?:astra|sol|terra|luna|mini|nano))?(?:-\d{4}-\d{2}-\d{2})?$/.test(normalized)
+    // Other GPT-6 models reject "none" with HTTP 400; "low" is accepted by all of them.
+    const gpt6SupportsNone = /^gpt-6(?:-(?:sol|luna)|\.1-terra)(?:-\d{4}-\d{2}-\d{2})?$/.test(normalized)
     const gpt5Alias = normalized === 'gpt5'
     const gpt5Pro = /^gpt-5(?:\.\d+)?-pro(?:-|$)/.test(normalized)
     const oSeries = /^o(?:3(?:-mini)?|4-mini)(?:-\d{4}-\d{2}-\d{2})?$/.test(normalized)
@@ -109,6 +112,12 @@ export function resolveOpenAITranslationPolicy(
     if (modernGpt5) {
         return {
             reasoningEffort: thinkingWanted ? 'medium' : 'none',
+            removeTemperature: true,
+        }
+    }
+    if (gpt6) {
+        return {
+            reasoningEffort: thinkingWanted ? 'medium' : gpt6SupportsNone ? 'none' : 'low',
             removeTemperature: true,
         }
     }
@@ -349,7 +358,19 @@ export function resolveGeminiTranslationPolicy(
             },
         }
     }
-    if (/^gemini-3\.1-pro(?:-|$)/.test(normalized)) {
+    // Helium 可以降到 minimal；3.8 Flash 和其他 Gemini 4 模型会拒绝 minimal，最低只能用 low。
+    if (/^gemini-helium(?:-|$)/.test(normalized)) {
+        return {
+            thinkingConfig: {
+                thinkingLevel: thinkingWanted ? 'medium' : 'minimal',
+            },
+        }
+    }
+    if (
+        /^gemini-3\.1-pro(?:-|$)/.test(normalized)
+        || /^gemini-3\.8-flash(?:-|$)/.test(normalized)
+        || /^gemini-4-(?:carbon|neon|hydrogen)(?:-|$)/.test(normalized)
+    ) {
         return {
             thinkingConfig: {
                 thinkingLevel: thinkingWanted ? 'medium' : 'low',
@@ -372,7 +393,17 @@ export function resolveAnthropicTranslationPolicy(
         }
     }
 
-    const claude5 = /^claude-(?:opus|sonnet)-5(?:-|$)/.test(normalized)
+    // Opus / Sonnet 5.5 起不再接受关闭思考，不需要思考时只能省略该参数并用最低强度。
+    const cannotDisableThinking = /^claude-(?:opus|sonnet)-5-[5-9](?:-|$)/.test(normalized)
+    if (cannotDisableThinking) {
+        return {
+            ...(thinkingWanted ? { thinking: { type: 'adaptive' as const } } : {}),
+            outputConfig: { effort: thinkingWanted ? 'medium' : 'low' },
+            removeTemperature: true,
+        }
+    }
+
+    const claude5 = /^claude-(?:opus|sonnet|haiku)-5(?:-|$)/.test(normalized)
     if (claude5) {
         return {
             thinking: { type: thinkingWanted ? 'adaptive' : 'disabled' },

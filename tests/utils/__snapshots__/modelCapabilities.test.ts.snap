@@ -128,6 +128,48 @@ exports[`translation model request policies > matches the normalized payload mat
       },
     },
   },
+  "anthropic:claude-haiku-5-5": {
+    "fast": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
+        "thinking": {
+          "type": "disabled",
+        },
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
+        "thinking": {
+          "type": "disabled",
+        },
+      },
+    },
+    "thinking": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
+  },
   "anthropic:claude-opus-4-8": {
     "fast": {
       "single": {
@@ -204,6 +246,44 @@ exports[`translation model request policies > matches the normalized payload mat
       },
     },
   },
+  "anthropic:claude-opus-5-6": {
+    "fast": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
+        "thinking": null,
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
+        "thinking": null,
+      },
+    },
+    "thinking": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
+  },
   "anthropic:claude-sonnet-4-6": {
     "fast": {
       "single": {
@@ -214,6 +294,44 @@ exports[`translation model request policies > matches the normalized payload mat
       "subtitle": {
         "hasTemperature": true,
         "output_config": null,
+        "thinking": null,
+      },
+    },
+    "thinking": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "medium",
+        },
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
+  },
+  "anthropic:claude-sonnet-5-6": {
+    "fast": {
+      "single": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
+        "thinking": null,
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "output_config": {
+          "effort": "low",
+        },
         "thinking": null,
       },
     },
@@ -292,6 +410,42 @@ exports[`translation model request policies > matches the normalized payload mat
       },
     },
   },
+  "gemini:gemini-3.8-flash": {
+    "fast": {
+      "single": {
+        "thinkingLevel": "low",
+      },
+      "subtitle": {
+        "thinkingLevel": "low",
+      },
+    },
+    "thinking": {
+      "single": {
+        "thinkingLevel": "medium",
+      },
+      "subtitle": {
+        "thinkingLevel": "medium",
+      },
+    },
+  },
+  "gemini:gemini-4-carbon": {
+    "fast": {
+      "single": {
+        "thinkingLevel": "low",
+      },
+      "subtitle": {
+        "thinkingLevel": "low",
+      },
+    },
+    "thinking": {
+      "single": {
+        "thinkingLevel": "medium",
+      },
+      "subtitle": {
+        "thinkingLevel": "medium",
+      },
+    },
+  },
   "gemini:gemini-future": {
     "fast": {
       "single": null,
@@ -300,6 +454,24 @@ exports[`translation model request policies > matches the normalized payload mat
     "thinking": {
       "single": null,
       "subtitle": null,
+    },
+  },
+  "gemini:gemini-helium": {
+    "fast": {
+      "single": {
+        "thinkingLevel": "minimal",
+      },
+      "subtitle": {
+        "thinkingLevel": "minimal",
+      },
+    },
+    "thinking": {
+      "single": {
+        "thinkingLevel": "medium",
+      },
+      "subtitle": {
+        "thinkingLevel": "medium",
+      },
     },
   },
   "gemini:google/gemini-3.6-flash": {
@@ -548,6 +720,96 @@ exports[`translation model request policies > matches the normalized payload mat
       },
     },
   },
+  "openai:gpt-6-luna": {
+    "fast": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+    },
+    "thinking": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+    },
+  },
+  "openai:gpt-6.1-terra": {
+    "fast": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "none",
+      },
+    },
+    "thinking": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+    },
+  },
+  "openai:gpt-6.3-astra": {
+    "fast": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "low",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "low",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "low",
+      },
+    },
+    "thinking": {
+      "batch": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "single": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+      "subtitle": {
+        "hasTemperature": false,
+        "reasoning_effort": "medium",
+      },
+    },
+  },
   "openai:gpt5": {
     "fast": {
       "batch": {
@@ -692,6 +954,26 @@ exports[`translation model request policies > matches the reviewed capability re
         },
       },
     },
+    "claude-haiku-5-5": {
+      "fast": {
+        "outputConfig": {
+          "effort": "low",
+        },
+        "removeTemperature": true,
+        "thinking": {
+          "type": "disabled",
+        },
+      },
+      "thinking": {
+        "outputConfig": {
+          "effort": "medium",
+        },
+        "removeTemperature": true,
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
     "claude-opus-4-8": {
       "fast": {
         "removeTemperature": true,
@@ -726,9 +1008,43 @@ exports[`translation model request policies > matches the reviewed capability re
         },
       },
     },
+    "claude-opus-5-6": {
+      "fast": {
+        "outputConfig": {
+          "effort": "low",
+        },
+        "removeTemperature": true,
+      },
+      "thinking": {
+        "outputConfig": {
+          "effort": "medium",
+        },
+        "removeTemperature": true,
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
     "claude-sonnet-4-6": {
       "fast": {
         "removeTemperature": false,
+      },
+      "thinking": {
+        "outputConfig": {
+          "effort": "medium",
+        },
+        "removeTemperature": true,
+        "thinking": {
+          "type": "adaptive",
+        },
+      },
+    },
+    "claude-sonnet-5-6": {
+      "fast": {
+        "outputConfig": {
+          "effort": "low",
+        },
+        "removeTemperature": true,
       },
       "thinking": {
         "outputConfig": {
@@ -913,9 +1229,45 @@ exports[`translation model request policies > matches the reviewed capability re
         },
       },
     },
+    "gemini-3.8-flash": {
+      "fast": {
+        "thinkingConfig": {
+          "thinkingLevel": "low",
+        },
+      },
+      "thinking": {
+        "thinkingConfig": {
+          "thinkingLevel": "medium",
+        },
+      },
+    },
+    "gemini-4-carbon": {
+      "fast": {
+        "thinkingConfig": {
+          "thinkingLevel": "low",
+        },
+      },
+      "thinking": {
+        "thinkingConfig": {
+          "thinkingLevel": "medium",
+        },
+      },
+    },
     "gemini-future": {
       "fast": {},
       "thinking": {},
+    },
+    "gemini-helium": {
+      "fast": {
+        "thinkingConfig": {
+          "thinkingLevel": "minimal",
+        },
+      },
+      "thinking": {
+        "thinkingConfig": {
+          "thinkingLevel": "medium",
+        },
+      },
     },
     "google/gemini-3.6-flash": {
       "fast": {
@@ -998,6 +1350,36 @@ exports[`translation model request policies > matches the reviewed capability re
     "gpt-5.6-terra": {
       "fast": {
         "reasoningEffort": "none",
+        "removeTemperature": true,
+      },
+      "thinking": {
+        "reasoningEffort": "medium",
+        "removeTemperature": true,
+      },
+    },
+    "gpt-6-luna": {
+      "fast": {
+        "reasoningEffort": "none",
+        "removeTemperature": true,
+      },
+      "thinking": {
+        "reasoningEffort": "medium",
+        "removeTemperature": true,
+      },
+    },
+    "gpt-6.1-terra": {
+      "fast": {
+        "reasoningEffort": "none",
+        "removeTemperature": true,
+      },
+      "thinking": {
+        "reasoningEffort": "medium",
+        "removeTemperature": true,
+      },
+    },
+    "gpt-6.3-astra": {
+      "fast": {
+        "reasoningEffort": "low",
         "removeTemperature": true,
       },
       "thinking": {

@@ -63,6 +63,9 @@ const openAICases = [
     'openai/gpt-5-mini',
     'gpt-5.1-2026-01-01',
     'gpt-5.6-terra',
+    'gpt-6-luna',
+    'gpt-6.1-terra',
+    'gpt-6.3-astra',
     'o3-mini-2025-01-31',
     'anthropic/claude-opus-4-8',
     'google/gemini-3.6-flash',
@@ -74,6 +77,9 @@ const geminiCases = [
     'gemini-3.6-flash',
     'google/gemini-3.6-flash',
     'gemini-3.1-pro',
+    'gemini-3.8-flash',
+    'gemini-4-carbon',
+    'gemini-helium',
     'gemini-future',
 ]
 const anthropicCases = [
@@ -82,6 +88,9 @@ const anthropicCases = [
     'claude-opus-4-8',
     'anthropic/claude-opus-4-8',
     'claude-opus-5',
+    'claude-haiku-5-5',
+    'claude-sonnet-5-6',
+    'claude-opus-5-6',
     'claude-fable-5',
     'claude-future',
 ]
@@ -336,6 +345,52 @@ describe('translation model request policies', () => {
 
     it('matches the normalized payload matrix for every template surface', () => {
         expect(templateSnapshot()).toMatchSnapshot()
+    })
+
+    it('only disables reasoning on GPT-6 models that accept it', () => {
+        for (const model of ['gpt-6-luna', 'gpt-6-sol', 'gpt-6.1-terra', 'openai/gpt-6-luna']) {
+            expect(resolveOpenAITranslationPolicy(model, false)).toEqual({ reasoningEffort: 'none', removeTemperature: true })
+        }
+        for (const model of ['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.3-astra']) {
+            expect(resolveOpenAITranslationPolicy(model, false)).toEqual({ reasoningEffort: 'low', removeTemperature: true })
+        }
+        expect(resolveOpenAITranslationPolicy('gpt-6-luna', true).reasoningEffort).toBe('medium')
+    })
+
+    it('never asks Claude models that always think to disable thinking', () => {
+        for (const model of [
+            'claude-opus-5-5',
+            'claude-opus-5-6',
+            'claude-sonnet-5-5',
+            'claude-sonnet-5-6',
+            'anthropic/claude-opus-5-6',
+        ]) {
+            expect(resolveAnthropicTranslationPolicy(model, false))
+                .toEqual({ outputConfig: { effort: 'low' }, removeTemperature: true })
+            expect(resolveAnthropicTranslationPolicy(model, true)).toEqual({
+                thinking: { type: 'adaptive' },
+                outputConfig: { effort: 'medium' },
+                removeTemperature: true,
+            })
+        }
+        for (const model of ['claude-opus-5', 'claude-sonnet-5', 'claude-opus-5-20260101', 'claude-haiku-5-5']) {
+            expect(resolveAnthropicTranslationPolicy(model, false)).toEqual({
+                thinking: { type: 'disabled' },
+                outputConfig: { effort: 'low' },
+                removeTemperature: true,
+            })
+        }
+    })
+
+    it('uses the lowest thinking level each new Gemini model accepts', () => {
+        for (const model of ['gemini-3.8-flash', 'gemini-4-carbon', 'gemini-4-neon', 'gemini-4-hydrogen']) {
+            expect(resolveGeminiTranslationPolicy(model, false)).toEqual({ thinkingConfig: { thinkingLevel: 'low' } })
+            expect(resolveGeminiTranslationPolicy(model, true)).toEqual({ thinkingConfig: { thinkingLevel: 'medium' } })
+        }
+        expect(resolveGeminiTranslationPolicy('gemini-helium', false))
+            .toEqual({ thinkingConfig: { thinkingLevel: 'minimal' } })
+        expect(resolveGeminiTranslationPolicy('gemini-helium', true))
+            .toEqual({ thinkingConfig: { thinkingLevel: 'medium' } })
     })
 
     it('binds payload changes to the cache policy version', () => {
