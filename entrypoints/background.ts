@@ -30,16 +30,18 @@ import {
     type TranslationDiagnosticMetadata,
 } from '@/entrypoints/utils/translationDiagnostics'
 import { handleTtsBackgroundMessage } from '@/entrypoints/utils/ttsBackground'
-import { PAGE_TRANSLATION_STATUS_MESSAGE } from '@/entrypoints/utils/pageTranslationStatus'
+import { PAGE_TRANSLATION_STATUS_MESSAGE, type PageTranslationStatus } from '@/entrypoints/utils/pageTranslationStatus'
+import {
+    extractActiveTranslationPhase,
+    TabTranslationStateStore,
+    type TabTranslationPhase,
+} from '@/entrypoints/utils/tabTranslationState'
 import { getPdfReaderUrl, getRequestedPdfSource } from '@/entrypoints/pdf/url'
 import { getEbookPageUrl } from '@/entrypoints/ebook/url'
 import {
     forgetLoadedContentFeatures,
     loadContentFeatureForSender,
 } from '@/entrypoints/utils/contentFeatureLoader'
-
-// 翻译状态管理
-const translationStateMap = new Map<number, 'pending' | 'translated'>();
 
 function isTranslationMessage(message: any): boolean {
     if (typeof message?.origin === 'string' && message.origin.trim().length > 0) return true;
@@ -224,8 +226,29 @@ export default defineBackground({
         }
 
         // 更新右键菜单状态
-        const updateContextMenus = (tabId: number) => {
-            const phase = translationStateMap.get(tabId);
+        let contextMenuSyncGeneration = 0;
+        const tabTranslationState = new TabTranslationStateStore({
+            storageArea: browser.storage?.session,
+            probeTabPhase: async (tabId: number) => {
+                try {
+                    const response = await browser.tabs.sendMessage(
+                        tabId,
+                        { type: 'contextMenuTranslate', action: 'getStatus' },
+                        { frameId: 0 },
+                    ) as { status?: string; pageTranslation?: PageTranslationStatus } | undefined;
+                    if (response?.status !== 'success') return { known: false };
+                    return {
+                        known: true,
+                        phase: extractActiveTranslationPhase(response.pageTranslation),
+                    };
+                } catch {
+                    return { known: false };
+                }
+            },
+            onError: error => console.warn('Failed to persist tab translation state:', error),
+        });
+
+        const applyContextMenus = (phase: TabTranslationPhase | undefined) => {
             const isTranslated = phase === 'translated';
 
             try {
@@ -248,23 +271,45 @@ export default defineBackground({
             }
         };
 
+        const updateContextMenusImmediate = (tabId: number) => {
+            contextMenuSyncGeneration += 1;
+            applyContextMenus(tabTranslationState.get(tabId));
+        };
+
+        const syncContextMenusForTab = async (tabId: number) => {
+            const generation = ++contextMenuSyncGeneration;
+            const phase = await tabTranslationState.resolve(tabId);
+            if (generation !== contextMenuSyncGeneration) return;
+            applyContextMenus(phase);
+        };
+
+        if (isContextMenuSupported) {
+            void tabTranslationState.hydrate().then(async () => {
+                const activeTabs = await browser.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+                const activeTabId = activeTabs[0]?.id;
+                if (typeof activeTabId === 'number') {
+                    await syncContextMenusForTab(activeTabId);
+                }
+            });
+        }
+
         // 监听标签页切换事件，更新菜单状态
         browser.tabs.onActivated.addListener((activeInfo: any) => {
-            if (isContextMenuSupported) updateContextMenus(activeInfo.tabId);
+            if (isContextMenuSupported) void syncContextMenusForTab(activeInfo.tabId);
         });
 
         // 监听标签页更新事件（页面刷新等）
         browser.tabs.onUpdated.addListener((tabId: any, changeInfo: any, tab: any) => {
             if (changeInfo.status === 'loading') {
                 forgetLoadedContentFeatures(loadedContentFeatures, tabId)
-                translationStateMap.delete(tabId);
-                if (isContextMenuSupported && tab?.active) updateContextMenus(tabId);
+                tabTranslationState.delete(tabId);
+                if (isContextMenuSupported && tab?.active) updateContextMenusImmediate(tabId);
             }
         });
 
         // 监听标签页关闭事件，清理状态
         browser.tabs.onRemoved.addListener((tabId: any) => {
-            translationStateMap.delete(tabId);
+            tabTranslationState.delete(tabId);
             forgetLoadedContentFeatures(loadedContentFeatures, tabId)
         });
 
@@ -273,9 +318,12 @@ export default defineBackground({
             if (message?.type === PAGE_TRANSLATION_STATUS_MESSAGE) {
                 const tabId = sender.tab?.id;
                 if (isContextMenuSupported && typeof tabId === 'number' && sender.frameId === 0) {
-                    if (message.phase === 'pending' || message.phase === 'translated') translationStateMap.set(tabId, message.phase);
-                    else translationStateMap.delete(tabId);
-                    if (sender.tab.active) updateContextMenus(tabId);
+                    if (message.phase === 'pending' || message.phase === 'translated') {
+                        tabTranslationState.set(tabId, message.phase);
+                    } else {
+                        tabTranslationState.delete(tabId, true);
+                    }
+                    if (sender.tab.active) updateContextMenusImmediate(tabId);
                 }
                 return Promise.resolve({ success: true });
             }
