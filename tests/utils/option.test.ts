@@ -14,6 +14,7 @@ describe('service options', () => {
     expect(isChromeBuiltInTranslatorSupported('chrome')).toBe(true)
     expect(isChromeBuiltInTranslatorSupported('edge')).toBe(false)
     expect(isChromeBuiltInTranslatorSupported('firefox')).toBe(false)
+    expect(isChromeBuiltInTranslatorSupported('safari')).toBe(false)
   })
 
   it('uses Google as the default service for new configurations', () => {

@@ -58,6 +58,24 @@ export default defineConfig({
         name: 'OnlyTranslate',
         artifactTemplate: '{{name}}-v{{version}}-{{browser}}.zip',
     },
+    hooks: {
+        'build:manifestGenerated': (wxt, manifest) => {
+            // Safari MV3 的 Service Worker 跨源 fetch 存在 WebKit CORS 限制，改用非持久后台脚本以正常应用 host_permissions。
+            if (
+                wxt.config.browser === 'safari'
+                && wxt.config.manifestVersion === 3
+                && manifest.background
+                && 'service_worker' in manifest.background
+                && typeof manifest.background.service_worker === 'string'
+            ) {
+                const { service_worker, type } = manifest.background;
+                manifest.background = {
+                    ...(type ? { type } : {}),
+                    scripts: [service_worker],
+                } as any;
+            }
+        },
+    },
     manifest: ({ browser, manifestVersion }) => ({
         name: '__MSG_extName__',
         description: '__MSG_extDescription__',
@@ -83,6 +101,13 @@ export default defineConfig({
                 },
             },
         } : {}),
+        ...(browser === 'safari' ? {
+            browser_specific_settings: {
+                safari: {
+                    strict_min_version: '17.4',
+                },
+            } as any,
+        } : {}),
         permissions: [
             'storage',
             'contextMenus',
@@ -91,7 +116,7 @@ export default defineConfig({
             'declarativeNetRequestWithHostAccess',
             'alarms',
             'unlimitedStorage',
-            ...(browser === 'firefox' ? [] : ['tts']),
+            ...(browser === 'firefox' || browser === 'safari' ? [] : ['tts']),
         ],
         host_permissions: ['<all_urls>'],
         web_accessible_resources: manifestVersion === 2
