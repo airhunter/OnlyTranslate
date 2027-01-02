@@ -70,6 +70,16 @@ describe('provider request compatibility', () => {
         expect(updateSessionRules.mock.calls[0][0].addRules[0].condition.initiatorDomains).toEqual(['runtime-uuid'])
     })
 
+    it('uses Safari runtime UUID from safari-web-extension URL', async () => {
+        vi.stubGlobal('browser', {
+            runtime: { getURL: () => 'safari-web-extension://safari-runtime-uuid/' },
+            declarativeNetRequest: { updateSessionRules },
+        })
+        const { fetchWithCustomProviderCompatibility } = await import('@/entrypoints/utils/providerCompatibility')
+        await fetchWithCustomProviderCompatibility(provider, endpoint)
+        expect(updateSessionRules.mock.calls[0][0].addRules[0].condition.initiatorDomains).toEqual(['safari-runtime-uuid'])
+    })
+
     it.each([
         'https://api.openai.com/v1/chat/completions',
         'http://index-translate.bilibili.com/v1/chat/completions',

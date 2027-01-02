@@ -6,12 +6,12 @@ import {
 export const PREPARE_YOUTUBE_EMBED_REQUEST = 'PREPARE_YOUTUBE_EMBED_REQUEST'
 const YOUTUBE_REFERER_RULE_ID = 2977402
 
-export async function prepareYouTubeEmbedRequest() {
+export async function prepareYouTubeEmbedRequest(targetBrowser: string | undefined = import.meta.env.BROWSER) {
     // YouTube requires the embedding app's identity when the browser sends no Referer.
     // Scope the session rule to marked subframes created by this extension.
     const extensionId = new URL(browser.runtime.getURL('/')).hostname
-    // Firefox's runtime hostname is a per-install UUID. Identify the product instead.
-    const appIdentity = import.meta.env.BROWSER === 'firefox'
+    // Firefox and Safari use a per-install UUID as the runtime hostname. Identify the product instead.
+    const appIdentity = targetBrowser === 'firefox' || targetBrowser === 'safari'
         ? browser.runtime.getManifest().homepage_url
         : `https://${extensionId}/`
     if (!appIdentity) throw new Error('Missing YouTube embed app identity')
